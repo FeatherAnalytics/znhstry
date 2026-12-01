@@ -1,0 +1,2485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>QONQR Web Portal</title>
+    <meta name="description" content="QONQR is the geosocial game of world domination.">
+    <meta name="author" content="Qonqr LLC.">
+
+    <link rel="icon" type="image/png" href="http://qonqr.com/favicon.ico">
+    <link rel="apple-touch-icon" sizes="57x57" href="http://qonqr.com/Images/favicon.ico/apple-icon-57x57.png">
+    <link rel="apple-touch-icon" sizes="60x60" href="http://qonqr.com/Images/favicon.ico/apple-icon-60x60.png">
+    <link rel="apple-touch-icon" sizes="72x72" href="http://qonqr.com/Images/favicon.ico/apple-icon-72x72.png">
+    <link rel="apple-touch-icon" sizes="76x76" href="http://qonqr.com/Images/favicon.ico/apple-icon-76x76.png">
+    <link rel="apple-touch-icon" sizes="114x114" href="http://qonqr.com/Images/favicon.ico/apple-icon-114x114.png">
+    <link rel="apple-touch-icon" sizes="120x120" href="http://qonqr.com/Images/favicon.ico/apple-icon-120x120.png">
+    <link rel="apple-touch-icon" sizes="144x144" href="http://qonqr.com/Images/favicon.ico/apple-icon-144x144.png">
+    <link rel="apple-touch-icon" sizes="152x152" href="http://qonqr.com/Images/favicon.ico/apple-icon-152x152.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="http://qonqr.com/Images/favicon.ico/apple-icon-180x180.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="http://qonqr.com/Images/favicon.ico/android-icon-192x192.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="http://qonqr.com/Images/favicon.ico/favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="96x96" href="http://qonqr.com/Images/favicon.ico/favicon-96x96.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="http://qonqr.com/Images/favicon.ico/favicon-16x16.png">
+    <meta name="msapplication-TileColor" content="#ffffff">
+    <meta name="msapplication-TileImage" content="http://qonqr.com/Images/favicon.ico/ms-icon-144x144.png">
+    <meta name="theme-color" content="#000000">
+
+    <!-- Facebook Meta Tags -->
+    <meta property="fb:app_id" content="1479959368895825" />
+    <meta property="og:title" content="Atlantis" />
+    <meta property="og:type" />
+    <meta property="og:site_name" content="QONQR Web Portal" />
+    <meta property="og:url" content="https://portal.qonqr.com/Atlantis" />
+    <meta property="og:description" content="The World. In Play." />
+    <meta property="og:image" content="https://portal.qonqr.com/Images/AtlantisLarge.png" />
+    <meta property="og:locale" content="en_US" />
+            <meta property="og:locale:alternate" content="es_ES" />
+            <meta property="og:locale:alternate" content="es_MX" />
+            <meta property="og:locale:alternate" content="de_DE" />
+            <meta property="og:locale:alternate" content="pt_BR" />
+            <meta property="og:locale:alternate" content="pt_PT" />
+            <meta property="og:locale:alternate" content="it_IT" />
+            <meta property="og:locale:alternate" content="hu_HU" />
+    <meta property="qonqr_portal:location:latitude">
+    <meta property="qonqr_portal:location:longitude">
+    <meta property="qonqr_portal:date">
+    <meta property="article:author">
+    <meta property="article:publisher">
+
+    <!-- Twitter Meta Tags -->
+    <meta name="twitter:card" content="app">
+    <meta name="twitter:site" content=@QONQR />
+    <meta name="twitter:description" content="QONQR is a free mobile game that brings the game to where you live, pitting you against other players in a battle for your home town and surrounding cities. QONQR is the world, in play.">
+    <meta name="twitter:app:country" content="US">
+    <meta name="twitter:app:name:iphone" content="QONQR">
+    <meta name="twitter:app:id:iphone" content="1049220831">
+    <meta name="twitter:app:url:iphone" content="https://itunes.apple.com/us/app/qonqr-world-in-play/id1049220831?mt=8">
+    <meta name="twitter:app:name:googleplay" content="QONQR">
+    <meta name="twitter:app:id:googleplay" content="com.qonqr.android.blue">
+    <meta name="twitter:app:url:googleplay" content="https://play.google.com/store/apps/details?id=com.qonqr.android.blue&hl=en">
+
+    <link href="/Styles/styles.css?refresh=20161201" rel="stylesheet" type="text/css">
+    <link href="/Styles/jquery-ui.min.css" rel="stylesheet" type="text/css">
+
+    <!-- TODO: THIS SHOULD BE MOVED ONLY THE PAGES THAT NEED IT -->
+    <link href="/Styles/animate.min.css" rel="stylesheet" type="text/css">
+
+    
+    <style>
+        .marker {
+            display: block;
+            border: none;
+            cursor: pointer;
+            padding: 0;
+            width: 25px;
+            height: 29px;
+        }
+    </style>
+
+    
+
+    <!-- HTML5 Shim and Respond.js IE8 support of HTML5 elements and media queries -->
+    <!-- WARNING: Respond.js doesn't work if you view the page via file:// -->
+    <!--[if lt IE 9]>
+      <script src="https://oss.maxcdn.com/libs/html5shiv/3.7.0/html5shiv.js"></script>
+      <script src="https://oss.maxcdn.com/libs/respond.js/1.4.2/respond.min.js"></script>
+    <![endif]-->
+
+
+</head>
+<body>
+    <!--
+    Facebook Analytics
+    https://developers.facebook.com/docs/analytics/quickstart-web
+    -->
+    <script>
+        window.fbAsyncInit = function () {
+            FB.init({
+                appId: '1479959368895825',
+                xfbml: true,
+                version: 'v2.8'
+            });
+            FB.AppEvents.logPageView();
+        };
+
+        (function (d, s, id) {
+            var js, fjs = d.getElementsByTagName(s)[0];
+            if (d.getElementById(id)) { return; }
+            js = d.createElement(s); js.id = id;
+            js.src = "//connect.facebook.net/en_US/sdk.js";
+            fjs.parentNode.insertBefore(js, fjs);
+        }(document, 'script', 'facebook-jssdk'));
+    </script>
+
+    
+    <div id="fb-root"></div>
+    <script>
+        (function (d, s, id) {
+            var js, fjs = d.getElementsByTagName(s)[0];
+            if (d.getElementById(id)) return;
+            js = d.createElement(s); js.id = id;
+            js.src = "//connect.facebook.net/en_US/sdk.js#xfbml=1&appId=1479959368895825&version=v2.0";
+            fjs.parentNode.insertBefore(js, fjs);
+        }(document, 'script', 'facebook-jssdk'));
+    </script>
+
+
+    <div class="wrapper">
+        <!-- Sidebar -->
+        <div class="sidebar-wrapper blue">
+            <ul class="sidebar-nav">
+                <li class="sidebar-brand">
+                    <a href="/Home"><img src="/Images/logo.png" alt="logo"><span>WEB PORTAL</span></a>
+                </li>
+                    <li class="nav-links">
+                        <a href="/Home/Login">Login</a>
+                    </li>
+                <li class="nav-links">
+                    <a href="/Atlantis">Atlantis</a>
+                </li>
+                <li class="nav-links">
+                    <a href="/Comic/SelectFaction">Comic</a>
+                </li>
+                <li class="nav-links">
+                    <a href="/Market/Cubes">Cubes &amp; Coins</a>
+                </li>
+                <li class="nav-links">
+                    <a href="/Home/MostActiveZones">Most Active Zones</a>
+                </li>
+                    <li class="nav-links">
+                        <a href="/Home/Support">Support &amp; Tools</a>
+                    </li>
+            <li style="padding-top:30px;padding-left:20px;">
+                <div>
+                    <span class="small glyphicon glyphicon-globe" style="vertical-align:middle"></span>&nbsp;<a href="/Home/Language" style="font-size:12px;font-family:Arial;vertical-align:middle">English (en)</a>
+                </div>
+                <div style="font-size:12px;font-family:Arial">
+                    &copy; 2010 - 2026
+                </div>
+                <div style="font-size:12px;font-family:Arial">
+                    v: 20260609.1145
+                </div>
+            </li>
+            </ul>
+        </div>
+        <div class="page-content-wrapper">
+            <button type="button" id="menu-toggle" class="btn btn-default btn-lg blue">
+                <span class="sr-only">Toggle navigation</span>
+                <span class="glyphicon glyphicon-list"></span>
+            </button>
+            
+<div class="page-content inset">
+        <div class="row">
+            <div class="col-md-12 col-xs-12">
+                <div class="blue main-banner">
+                    <h2><a id="utcTop" href="#" data-toggle="tooltip" data-placement="right" title="Times displayed in UTC"></a></h2>
+                    <hr class="blue bottom-buffer">
+                    <h1 class="text-center">Atlantis has been discovered by all factions.</h1>
+                    <h3 class="text-center">Stack your faction&#x27;s zones with defense in preparation for the battle.</h3>
+                    <hr class="blue top-buffer">
+                    <h2><a id="utcBottom" href="#" data-toggle="tooltip" data-placement="right" title="Dates displayed in UTC"></a></h2>
+                    <div class="top-buffer-lg">
+                        <ul class="nav nav-pills text-center">
+                            <li role="presentation" class="col-md-4 bottom-buffer-sm text-left"><a href="/Atlantis/MostActiveZones">Battle Damage Assessment</a></li>
+                            <li role="presentation" class="col-md-4 bottom-buffer-sm"><a href="https://portal.qonqr.com/manual/Topics/Atlantis" target="_blank">What is Atlantis?</a></li>
+                            <li role="presentation" class="col-md-4 bottom-buffer-sm">The battle for Atlantis will begin in 21 Hours 46 Minutes.</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="row">
+            <div class="col-md-7 col-xs-12 bottom-buffer visible-md visible-lg">
+                <div role="tabpanel">
+                    <!-- Nav tabs -->
+                    <ul class="hidden-xs nav nav-pills bottom-buffer" role="tablist">
+                        <li role="presentation" class="active"><a href="#tactical" class="btn btn-md" aria-controls="tactical" role="tab" data-toggle="tab">Tactical</a></li>
+                        <li role="presentation"><a id="btnTerrain" href="#terrain" class="btn btn-md" aria-controls="terrain" role="tab" data-toggle="tab">Terrain</a></li>
+                        <li role="presentation"><a id="btnRules" href="#rules" class="btn btn-md" aria-controls="rules" role="tab" data-toggle="tab">Rules</a></li>
+                    </ul>
+                    <!-- Tab panes -->
+                    <div class="tab-content">
+                        <div role="tabpanel" class="tab-pane fade in" id="tactical">
+                            <!-- Tactial SVG Map -->
+                            <div id="atlantis_grid" class="banner-animate">
+                                <svg version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:a="http://ns.adobe.com/AdobeSVGViewerExtensions/3.0/" x="0px" y="0px" viewBox="0 0 424.2 353.4" enable-background="new 0 0 424.2 353.4" xml:space="preserve" width="500px" height="450px">
+							<!--prime-->
+                                <g id="pin0" class="transparent pin grid-active" onclick="selectZone(0)">
+                                <path d="M212.3,202.4l22.2,12.8v25.7l-22.2,12.8L190,240.9v-25.7L212.3,202.4 M212.3,200.7l-23.7,13.7v27.4l23.7,13.7l23.7-13.7v-27.4L212.3,200.7L212.3,200.7z" />
+
+
+
+                                <polygon points="228.7,237.6 212.3,247 195.8,237.6 195.8,218.6 212.3,209.1 228.7,218.6" />
+
+
+
+                                <path d="M212.3,210.7l15,8.7v17.4l-15,8.7l-15-8.7v-17.4L212.3,210.7 M212.3,207.7l-17.6,10.2v20.3l17.6,10.2l17.6-10.2v-20.3L212.3,207.7L212.3,207.7z" />
+
+
+
+									</g>
+									<!--/prime-->
+									<!--top-triangle-->
+                                <g id="pin1" class="Swarm pin active" onclick="selectZone(1)">
+                                <path d="M212.2,1.8l23.4,13.5v27.1l-23.4,13.5l-23.4-13.5V15.3L212.2,1.8 M212.2,0l-25,14.4v28.9l25,14.4l25-14.4V14.4L212.2,0L212.2,0z" />
+
+
+
+                                <polygon points="229.5,38.9 212.2,48.9 194.9,38.9 194.9,18.9 212.2,8.9 229.5,18.9" />
+
+
+
+                                <path d="M212.2,10.6l15.9,9.2V38l-15.9,9.2L196.4,38V19.7L212.2,10.6 M212.2,7.4l-18.6,10.7v21.4l18.6,10.7l18.6-10.7V18.2L212.2,7.4L212.2,7.4z" />
+
+
+
+									</g>
+                                <g id="pin2" class="Swarm pin" onclick="selectZone(2)">
+                                <path d="M182.2,53.8l23.4,13.5v27.1l-23.4,13.5l-23.4-13.5V67.3L182.2,53.8 M182.2,52l-25,14.4v28.9l25,14.4l25-14.4V66.4L182.2,52L182.2,52z" />
+
+
+
+                                <polygon points="199.8,91 182.2,101.2 164.5,91 164.5,70.7 182.2,60.5 199.8,70.7" />
+
+
+
+                                <path d="M182.2,62.5l15.9,9.2V90l-15.9,9.2L166.3,90V71.7L182.2,62.5 M182.2,59.4l-18.6,10.7v21.4l18.6,10.7l18.6-10.7V70.1L182.2,59.4L182.2,59.4z" />
+
+
+
+									</g>
+                                <g id="pin3" class="Swarm pin" onclick="selectZone(3)">
+                                <path d="M242.3,53.8l23.4,13.5v27.1l-23.4,13.5l-23.4-13.5V67.3L242.3,53.8 M242.3,52l-25,14.4v28.9l25,14.4l25-14.4V66.4L242.3,52L242.3,52z" />
+
+
+
+                                <polygon points="260,91 242.3,101.3 224.6,91 224.6,70.6 242.3,60.4 260,70.6" />
+
+
+
+                                <path d="M242.3,62.5l15.9,9.2V90l-15.9,9.2L226.4,90V71.7L242.3,62.5 M242.3,59.4l-18.6,10.7v21.4l18.6,10.7l18.6-10.7V70.1L242.3,59.4L242.3,59.4z" />
+
+
+
+									</g>
+                                <g id="pin4" class="Swarm pin" onclick="selectZone(4)">
+                                <path d="M152,106.2l23.4,13.5v27.1L152,160.3l-23.4-13.5v-27.1L152,106.2 M152,104.4l-25,14.4v28.9l25,14.4l25-14.4v-28.9L152,104.4L152,104.4z" />
+
+
+
+                                <polygon points="169.6,143.5 152,153.6 134.4,143.5 134.4,123.1 152,112.9 169.6,123.1 " />
+
+
+
+                                <path d="M152,115l15.9,9.2v18.3l-15.9,9.2l-15.9-9.2v-18.3L152,115 M152,111.8l-18.6,10.7V144l18.6,10.7l18.6-10.7v-21.4L152,111.8L152,111.8z" />
+
+
+
+									</g>
+                                <g id="pin5" class="Swarm pin" onclick="selectZone(5)">
+                                <path d="M212.1,106.2l23.4,13.5v27.1l-23.4,13.5l-23.4-13.5v-27.1L212.1,106.2 M212.1,104.4l-25,14.4v28.9l25,14.4l25-14.4v-28.9L212.1,104.4L212.1,104.4z" />
+
+
+
+                                <polygon points="229.8,143.5 212.1,153.7 194.4,143.5 194.4,123.1 212.1,112.9 229.8,123.1 " />
+
+
+
+                                <path d="M212.1,115l15.9,9.2v18.3l-15.9,9.2l-15.9-9.2v-18.3L212.1,115 M212.1,111.8l-18.6,10.7V144l18.6,10.7l18.6-10.7v-21.4L212.1,111.8L212.1,111.8z" />
+
+
+
+									</g>
+                                <g id="pin6" class="Swarm pin" onclick="selectZone(6)">
+                                <path d="M272.2,106.2l23.4,13.5v27.1l-23.4,13.5l-23.4-13.5v-27.1L272.2,106.2 M272.2,104.4
+										l-25,14.4v28.9l25,14.4l25-14.4v-28.9L272.2,104.4L272.2,104.4z" />
+
+
+
+                                <polygon points="289.5,143.3 272.2,153.3 254.9,143.3 254.9,123.3 272.2,113.3 289.5,123.3 " />
+
+
+
+                                <path d="M272.2,115l15.9,9.2v18.3l-15.9,9.2l-15.9-9.2v-18.3L272.2,115M272.2,111.8l-18.6,10.7V144l18.6,10.7l18.6-10.7v-21.4L272.2,111.8L272.2,111.8z" />
+
+
+
+									</g>
+									<!--/top-triangle-->
+								<!--left-trianle-->
+                                <g id="pin7" class="Legion pin" onclick="selectZone(7)">
+                                <path d="M85.2,192l23.4,13.5v27.1l-23.4,13.5l-23.4-13.5v-27.1L85.2,192 M85.2,190.2l-25,14.4v28.9l25,14.4l25-14.4v-28.9L85.2,190.2L85.2,190.2z" />
+
+
+
+                                <polygon points="102.5,229.1 85.2,239.1 67.9,229.1 67.9,209.1 85.2,199.1 102.5,209.1" />
+
+
+
+                                <path d="M85.2,200.8l15.9,9.2v18.3l-15.9,9.2l-15.9-9.2v-18.3L85.2,200.8 M85.2,197.7l-18.6,10.7v21.4l18.6,10.7l18.6-10.7v-21.4L85.2,197.7L85.2,197.7z" />
+
+
+
+									</g>
+                                <g id="pin8" class="Legion pin" onclick="selectZone(8)">
+                                <path d="M55.2,244l23.4,13.5v27.1l-23.4,13.5l-23.4-13.5v-27.1L55.2,244M55.2,242.2l-25,14.4v28.9l25,14.4l25-14.4v-28.9L55.2,242.2L55.2,242.2z" />
+
+
+
+                                <polygon points="72.8,281.2 55.2,291.4 37.5,281.2 37.5,260.9 55.2,250.7 72.8,260.9" />
+
+
+
+                                <path d="M55.2,252.7l15.9,9.2v18.3l-15.9,9.2l-15.9-9.2v-18.3L55.2,252.7M55.2,249.6l-18.6,10.7v21.4l18.6,10.7l18.6-10.7v-21.4L55.2,249.6L55.2,249.6z" />
+
+
+
+									</g>
+                                <g id="pin9" class="Legion pin" onclick="selectZone(9)">
+                                <path d="M115.3,244l23.4,13.5v27.1l-23.4,13.5l-23.4-13.5v-27.1L115.3,244M115.3,242.2l-25,14.4v28.9l25,14.4l25-14.4v-28.9L115.3,242.2L115.3,242.2z" />
+
+
+
+                                <polygon points="133,281.3 115.3,291.5 97.6,281.3 97.6,260.8 115.3,250.6 133,260.8" />
+
+
+
+                                <path d="M115.3,252.7l15.9,9.2v18.3l-15.9,9.2l-15.9-9.2v-18.3L115.3,252.7M115.3,249.6l-18.6,10.7v21.4l18.6,10.7l18.6-10.7v-21.4L115.3,249.6L115.3,249.6z" />
+
+
+
+									</g>
+                                <g id="pin10" class="Legion pin" onclick="selectZone(10)">
+                                <path d="M25,296.4L48.4,310V337L25,350.5L1.6,337V310L25,296.4 M25,294.6L0,309v28.9l25,14.4l25-14.4V309L25,294.6L25,294.6z" />
+
+
+
+                                <polygon points="42.6,333.7 25,343.9 7.4,333.7 7.4,313.3 25,303.1 42.6,313.3" />
+
+
+
+                                <path d="M25,305.2l15.9,9.2v18.3L25,341.8l-15.9-9.2v-18.3L25,305.2 M25,302.1L6.4,312.8v21.4L25,344.9l18.6-10.7v-21.4L25,302.1L25,302.1z" />
+
+
+
+									</g>
+                                <g id="pin11" class="Legion pin" onclick="selectZone(11)">
+                                <path d="M85.1,296.4l23.4,13.5V337l-23.4,13.5L61.7,337V310L85.1,296.4 M85.1,294.6l-25,14.4v28.9l25,14.4l25-14.4V309L85.1,294.6L85.1,294.6z" />
+
+
+
+                                <polygon points="102.8,333.7 85.1,343.9 67.4,333.7 67.4,313.3 85.1,303.1 102.8,313.3" />
+
+
+
+                                <path d="M85.1,305.2l15.9,9.2v18.3l-15.9,9.2l-15.9-9.2v-18.3L85.1,305.2 M85.1,302.1l-18.6,10.7v21.4l18.6,10.7l18.6-10.7v-21.4L85.1,302.1L85.1,302.1z" />
+
+
+
+									</g>
+                                <g id="pin12" class="Legion pin" onclick="selectZone(12)">
+                                <path d="M145.2,296.4l23.4,13.5V337l-23.4,13.5L121.8,337V310L145.2,296.4 M145.2,294.6l-25,14.4v28.9l25,14.4l25-14.4V309L145.2,294.6L145.2,294.6z" />
+
+
+
+                                <polygon points="162.5,333.5 145.2,343.5 127.9,333.5 127.9,313.5 145.2,303.5 162.5,313.5" />
+
+
+
+                                <path d="M145.2,305.2l15.9,9.2v18.3l-15.9,9.2l-15.9-9.2v-18.3L145.2,305.2 M145.2,302.1l-18.6,10.7v21.4l18.6,10.7l18.6-10.7v-21.4L145.2,302.1L145.2,302.1z" />
+
+
+
+									</g>
+								 <!--/left-trianle-->
+									<!--right-triangle-->
+                                <g id="pin13" class="Faceless pin" onclick="selectZone(13)">
+                                <path d="M339.2,193l23.4,13.5v27.1l-23.4,13.5l-23.4-13.5v-27.1L339.2,193 M339.2,191.2l-25,14.4v28.9l25,14.4l25-14.4v-28.9L339.2,191.2L339.2,191.2z" />
+
+
+
+                                <polygon points="356.5,230.1 339.2,240.1 321.9,230.1 321.9,210.1 339.2,200.1 356.5,210.1" />
+
+
+
+                                <path d="M339.2,201.8l15.9,9.2v18.3l-15.9,9.2l-15.9-9.2v-18.3L339.2,201.8 M339.2,198.7l-18.6,10.7v21.4l18.6,10.7l18.6-10.7v-21.4L339.2,198.7L339.2,198.7z" />
+
+
+
+								 </g>
+                                <g id="pin14" class="Faceless pin" onclick="selectZone(14)">
+                                <path d="M309.2,245l23.4,13.5v27.1l-23.4,13.5l-23.4-13.5v-27.1L309.2,245 M309.2,243.2l-25,14.4v28.9l25,14.4l25-14.4v-28.9L309.2,243.2L309.2,243.2z" />
+
+
+
+                                <polygon points="326.8,282.2 309.2,292.4 291.5,282.2 291.5,261.9 309.2,251.7 326.8,261.9" />
+
+
+
+                                <path d="M309.2,253.7l15.9,9.2v18.3l-15.9,9.2l-15.9-9.2v-18.3L309.2,253.7 M309.2,250.6l-18.6,10.7v21.4l18.6,10.7l18.6-10.7v-21.4L309.2,250.6L309.2,250.6z" />
+
+
+
+								 </g>
+                                <g id="pin15" class="Faceless pin" onclick="selectZone(15)">
+                                <path d="M369.3,245l23.4,13.5v27.1l-23.4,13.5l-23.4-13.5v-27.1L369.3,245 M369.3,243.2l-25,14.4v28.9l25,14.4l25-14.4v-28.9L369.3,243.2L369.3,243.2z" />
+
+
+
+                                <polygon points="387,282.3 369.3,292.5 351.6,282.3 351.6,261.8 369.3,251.6 387,261.8" />
+
+
+
+                                <path d="M369.3,253.7l15.9,9.2v18.3l-15.9,9.2l-15.9-9.2v-18.3L369.3,253.7 M369.3,250.6l-18.6,10.7v21.4l18.6,10.7l18.6-10.7v-21.4L369.3,250.6L369.3,250.6z" />
+
+
+
+								</g>
+                                <g id="pin16" class="Faceless pin" onclick="selectZone(16)">
+                                <path d="M279,297.4l23.4,13.5V338L279,351.5L255.6,338V311L279,297.4 M279,295.6L254,310v28.9l25,14.4l25-14.4V310L279,295.6L279,295.6z" />
+
+
+
+                                <polygon points="296.6,334.7 279,344.9 261.4,334.7 261.4,314.3 279,304.1 296.6,314.3" />
+
+
+
+                                <path d="M279,306.2l15.9,9.2v18.3l-15.9,9.2l-15.9-9.2v-18.3L279,306.2 M279,303.1l-18.6,10.7v21.4l18.6,10.7l18.6-10.7v-21.4L279,303.1L279,303.1z" />
+
+
+
+								 </g>
+                                <g id="pin17" class="Faceless pin" onclick="selectZone(17)">
+                                <path d="M339.1,297.4l23.4,13.5V338l-23.4,13.5L315.7,338V311L339.1,297.4 M339.1,295.6l-25,14.4
+												 v28.9l25,14.4l25-14.4V310L339.1,295.6L339.1,295.6z" />
+
+
+
+                                <polygon points="356.8,334.7 339.1,344.9 321.4,334.7 321.4,314.3 339.1,304.1 356.8,314.3 			" />
+
+
+
+                                <path d="M339.1,306.2l15.9,9.2v18.3l-15.9,9.2l-15.9-9.2v-18.3L339.1,306.2 M339.1,303.1l-18.6,10.7v21.4
+														 l18.6,10.7l18.6-10.7v-21.4L339.1,303.1L339.1,303.1z" />
+
+
+
+								 </g>
+                                <g id="pin18" class="Faceless pin" onclick="selectZone(18)">
+                                <path d="M399.2,297.4l23.4,13.5V338l-23.4,13.5L375.8,338V311L399.2,297.4 M399.2,295.6l-25,14.4v28.9l25,14.4l25-14.4V310L399.2,295.6L399.2,295.6z" />
+
+
+
+                                <polygon points="416.5,334.5 399.2,344.5 381.9,334.5 381.9,314.5 399.2,304.5 416.5,314.5" />
+
+
+
+                                <path d="M399.2,306.2l15.9,9.2v18.3l-15.9,9.2l-15.9-9.2v-18.3L399.2,306.2 M399.2,303.1l-18.6,10.7v21.4l18.6,10.7l18.6-10.7v-21.4L399.2,303.1L399.2,303.1z" />
+
+
+
+								 </g>
+								<!--/right-triangle-->
+								 </svg>
+                            </div>
+                        </div>
+                        <div role="tabpanel" class="tab-pane fade in active" id="terrain">
+                            <!-- Terrain Map -->
+                            <div id='map' style="position:relative; width:100%; height:575px;"></div>
+                        </div>
+                        <div role="tabpanel" class="tab-pane fade in active" id="rules">
+                            <!-- Rules -->
+                            <div class="pull-right">
+                                <strong>
+                                    Stacking Days: 1  Battle Days: 4
+                                </strong>
+                            </div>
+                            <div>
+                                    <div><strong>Prime</strong></div>
+                                    <div class="inset">All formations except Divert, Bot Boosters, and Strengthen are allowed. Players may not launch if refresh/recharge used in previous 60 minutes. Launches are not allowed in this zone until the last 24 hours of tournament.</div>
+                                    <div><strong>1st Player</strong></div>
+                                    <div class="inset">Same formations as Prime are allowed. Players may not launch if refresh/recharge used in previous 60 minutes.</div>
+                                    <div><strong>2nd Player</strong></div>
+                                    <div class="inset">Same formations as Prime are allowed. Players may not launch if refresh/recharge used in previous 60 minutes.</div>
+                                    <div><strong>3rd Player</strong></div>
+                                    <div class="inset">Same formations as Prime are allowed. Players may not launch if refresh/recharge used in previous 60 minutes.</div>
+                                    <div><strong>4th Player</strong></div>
+                                    <div class="inset">Same formations as Prime are allowed. Players may not launch if refresh/recharge used in previous 60 minutes.</div>
+                                    <div><strong>5th Player</strong></div>
+                                    <div class="inset">Same formations as Prime are allowed. Players may not launch if refresh/recharge used in previous 60 minutes.</div>
+                                    <div><strong>6th Player</strong></div>
+                                    <div class="inset">Same formations as Prime are allowed. Players may not launch if refresh/recharge used in previous 60 minutes.</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="clearfix"></div>
+            </div>
+            <div class="col-md-5 col-xs-12 bottom-buffer">
+                <h4>
+                    Zone Details
+                    <!-- Controls -->
+                    <div class="pull-right">
+                        <a class="left small" href="#carousel-example-generic" role="button" data-slide="prev">
+                            <span class="glyphicon glyphicon-circle-arrow-left" aria-hidden="true"></span>
+                            <span class="sr-only">Previous</span>
+                        </a>
+                        <a class="right small" href="#carousel-example-generic" role="button" data-slide="next">
+                            <span class="glyphicon glyphicon-circle-arrow-right" aria-hidden="true"></span>
+                            <span class="sr-only">Next</span>
+                        </a>
+                    </div>
+                </h4>
+                <div id="carousel-example-generic" class="carousel slide" data-ride="carousel">
+                    <!-- Wrapper for slides -->
+                    <div class="carousel-inner" role="listbox">
+                            <div class="item active">
+                                <div>
+                                    <h2 class="pull-left">Atlantis Prime</h2>
+                                </div>
+                                <div class="clearfix"></div>
+                                <div>
+                                    <dl>
+                                        <dt><small>CAPTURED BY:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details"></a></h3></dd>
+                                        <dt><small>LEADER:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details"></a></h3></dd>
+                                    </dl>
+                                    <div class="tab-content">
+                                        <div role="tabpanel" class="tab-pane fade in active" id="graphs2">
+                                            <dl>
+                                                <dt>SWARM</dt>
+                                                <dd>
+                                                    <div class="progress progress-Swarm">
+                                                        <div class="progress-bar" role="progressbar" style="width: NaN%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>LEGION</dt>
+                                                <dd>
+                                                    <div class="progress progress-Legion">
+                                                        <div class="progress-bar" role="progressbar" style="width: NaN%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>FACELESS</dt>
+                                                <dd>
+                                                    <div class="progress progress-Faceless">
+                                                        <div class="progress-bar" role="progressbar" style="width: NaN%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                            </dl>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="clearfix"></div>
+                            </div>
+                            <div class="item ">
+                                <div>
+                                    <h2 class="pull-left">a1elec</h2>
+                                </div>
+                                <div class="clearfix"></div>
+                                <div>
+                                    <dl>
+                                        <dt><small>CAPTURED BY:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/sethowar">sethowar</a></h3></dd>
+                                        <dt><small>LEADER:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/GreenTea">GreenTea</a></h3></dd>
+                                    </dl>
+                                    <div class="tab-content">
+                                        <div role="tabpanel" class="tab-pane fade in active" id="graphs2">
+                                            <dl>
+                                                <dt>SWARM</dt>
+                                                <dd>
+                                                    <div class="progress progress-Swarm">
+                                                        <div class="progress-bar" role="progressbar" style="width: 100%;">
+                                                            <strong>80 000</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>LEGION</dt>
+                                                <dd>
+                                                    <div class="progress progress-Legion">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>FACELESS</dt>
+                                                <dd>
+                                                    <div class="progress progress-Faceless">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                            </dl>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="clearfix"></div>
+                            </div>
+                            <div class="item ">
+                                <div>
+                                    <h2 class="pull-left">sethowar</h2>
+                                </div>
+                                <div class="clearfix"></div>
+                                <div>
+                                    <dl>
+                                        <dt><small>CAPTURED BY:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/sethowar">sethowar</a></h3></dd>
+                                        <dt><small>LEADER:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/sethowar">sethowar</a></h3></dd>
+                                    </dl>
+                                    <div class="tab-content">
+                                        <div role="tabpanel" class="tab-pane fade in active" id="graphs2">
+                                            <dl>
+                                                <dt>SWARM</dt>
+                                                <dd>
+                                                    <div class="progress progress-Swarm">
+                                                        <div class="progress-bar" role="progressbar" style="width: 100%;">
+                                                            <strong>98 700</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>LEGION</dt>
+                                                <dd>
+                                                    <div class="progress progress-Legion">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>FACELESS</dt>
+                                                <dd>
+                                                    <div class="progress progress-Faceless">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                            </dl>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="clearfix"></div>
+                            </div>
+                            <div class="item ">
+                                <div>
+                                    <h2 class="pull-left">tedly</h2>
+                                </div>
+                                <div class="clearfix"></div>
+                                <div>
+                                    <dl>
+                                        <dt><small>CAPTURED BY:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/sethowar">sethowar</a></h3></dd>
+                                        <dt><small>LEADER:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/niceman">niceman</a></h3></dd>
+                                    </dl>
+                                    <div class="tab-content">
+                                        <div role="tabpanel" class="tab-pane fade in active" id="graphs2">
+                                            <dl>
+                                                <dt>SWARM</dt>
+                                                <dd>
+                                                    <div class="progress progress-Swarm">
+                                                        <div class="progress-bar" role="progressbar" style="width: 100%;">
+                                                            <strong>67 450</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>LEGION</dt>
+                                                <dd>
+                                                    <div class="progress progress-Legion">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>FACELESS</dt>
+                                                <dd>
+                                                    <div class="progress progress-Faceless">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                            </dl>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="clearfix"></div>
+                            </div>
+                            <div class="item ">
+                                <div>
+                                    <h2 class="pull-left">poopascoopa</h2>
+                                </div>
+                                <div class="clearfix"></div>
+                                <div>
+                                    <dl>
+                                        <dt><small>CAPTURED BY:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/sethowar">sethowar</a></h3></dd>
+                                        <dt><small>LEADER:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/Top_Hat">Top_Hat</a></h3></dd>
+                                    </dl>
+                                    <div class="tab-content">
+                                        <div role="tabpanel" class="tab-pane fade in active" id="graphs2">
+                                            <dl>
+                                                <dt>SWARM</dt>
+                                                <dd>
+                                                    <div class="progress progress-Swarm">
+                                                        <div class="progress-bar" role="progressbar" style="width: 100%;">
+                                                            <strong>87 300</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>LEGION</dt>
+                                                <dd>
+                                                    <div class="progress progress-Legion">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>FACELESS</dt>
+                                                <dd>
+                                                    <div class="progress progress-Faceless">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                            </dl>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="clearfix"></div>
+                            </div>
+                            <div class="item ">
+                                <div>
+                                    <h2 class="pull-left">NuclearCowboyz</h2>
+                                </div>
+                                <div class="clearfix"></div>
+                                <div>
+                                    <dl>
+                                        <dt><small>CAPTURED BY:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/SonicQ">SonicQ</a></h3></dd>
+                                        <dt><small>LEADER:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/jkk3014">jkk3014</a></h3></dd>
+                                    </dl>
+                                    <div class="tab-content">
+                                        <div role="tabpanel" class="tab-pane fade in active" id="graphs2">
+                                            <dl>
+                                                <dt>SWARM</dt>
+                                                <dd>
+                                                    <div class="progress progress-Swarm">
+                                                        <div class="progress-bar" role="progressbar" style="width: 100%;">
+                                                            <strong>79 050</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>LEGION</dt>
+                                                <dd>
+                                                    <div class="progress progress-Legion">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>FACELESS</dt>
+                                                <dd>
+                                                    <div class="progress progress-Faceless">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                            </dl>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="clearfix"></div>
+                            </div>
+                            <div class="item ">
+                                <div>
+                                    <h2 class="pull-left">Intmadatrs</h2>
+                                </div>
+                                <div class="clearfix"></div>
+                                <div>
+                                    <dl>
+                                        <dt><small>CAPTURED BY:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/niceman">niceman</a></h3></dd>
+                                        <dt><small>LEADER:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/SonicQ">SonicQ</a></h3></dd>
+                                    </dl>
+                                    <div class="tab-content">
+                                        <div role="tabpanel" class="tab-pane fade in active" id="graphs2">
+                                            <dl>
+                                                <dt>SWARM</dt>
+                                                <dd>
+                                                    <div class="progress progress-Swarm">
+                                                        <div class="progress-bar" role="progressbar" style="width: 100%;">
+                                                            <strong>74 800</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>LEGION</dt>
+                                                <dd>
+                                                    <div class="progress progress-Legion">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>FACELESS</dt>
+                                                <dd>
+                                                    <div class="progress progress-Faceless">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                            </dl>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="clearfix"></div>
+                            </div>
+                            <div class="item ">
+                                <div>
+                                    <h2 class="pull-left">Bluebell4422</h2>
+                                </div>
+                                <div class="clearfix"></div>
+                                <div>
+                                    <dl>
+                                        <dt><small>CAPTURED BY:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/Bluebell4422">Bluebell4422</a></h3></dd>
+                                        <dt><small>LEADER:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/Bluebell4422">Bluebell4422</a></h3></dd>
+                                    </dl>
+                                    <div class="tab-content">
+                                        <div role="tabpanel" class="tab-pane fade in active" id="graphs2">
+                                            <dl>
+                                                <dt>SWARM</dt>
+                                                <dd>
+                                                    <div class="progress progress-Swarm">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>LEGION</dt>
+                                                <dd>
+                                                    <div class="progress progress-Legion">
+                                                        <div class="progress-bar" role="progressbar" style="width: 100%;">
+                                                            <strong>38 450</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>FACELESS</dt>
+                                                <dd>
+                                                    <div class="progress progress-Faceless">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                            </dl>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="clearfix"></div>
+                            </div>
+                            <div class="item ">
+                                <div>
+                                    <h2 class="pull-left">Rogerio16</h2>
+                                </div>
+                                <div class="clearfix"></div>
+                                <div>
+                                    <dl>
+                                        <dt><small>CAPTURED BY:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/legionellahal">legionellahal</a></h3></dd>
+                                        <dt><small>LEADER:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/Rogerio16">Rogerio16</a></h3></dd>
+                                    </dl>
+                                    <div class="tab-content">
+                                        <div role="tabpanel" class="tab-pane fade in active" id="graphs2">
+                                            <dl>
+                                                <dt>SWARM</dt>
+                                                <dd>
+                                                    <div class="progress progress-Swarm">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>LEGION</dt>
+                                                <dd>
+                                                    <div class="progress progress-Legion">
+                                                        <div class="progress-bar" role="progressbar" style="width: 100%;">
+                                                            <strong>34 450</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>FACELESS</dt>
+                                                <dd>
+                                                    <div class="progress progress-Faceless">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                            </dl>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="clearfix"></div>
+                            </div>
+                            <div class="item ">
+                                <div>
+                                    <h2 class="pull-left">DlNGS90</h2>
+                                </div>
+                                <div class="clearfix"></div>
+                                <div>
+                                    <dl>
+                                        <dt><small>CAPTURED BY:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/legionellahal">legionellahal</a></h3></dd>
+                                        <dt><small>LEADER:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/JBo">JBo</a></h3></dd>
+                                    </dl>
+                                    <div class="tab-content">
+                                        <div role="tabpanel" class="tab-pane fade in active" id="graphs2">
+                                            <dl>
+                                                <dt>SWARM</dt>
+                                                <dd>
+                                                    <div class="progress progress-Swarm">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>LEGION</dt>
+                                                <dd>
+                                                    <div class="progress progress-Legion">
+                                                        <div class="progress-bar" role="progressbar" style="width: 100%;">
+                                                            <strong>15 950</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>FACELESS</dt>
+                                                <dd>
+                                                    <div class="progress progress-Faceless">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                            </dl>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="clearfix"></div>
+                            </div>
+                            <div class="item ">
+                                <div>
+                                    <h2 class="pull-left">Vovin</h2>
+                                </div>
+                                <div class="clearfix"></div>
+                                <div>
+                                    <dl>
+                                        <dt><small>CAPTURED BY:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/CyHusker">CyHusker</a></h3></dd>
+                                        <dt><small>LEADER:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/CyHusker">CyHusker</a></h3></dd>
+                                    </dl>
+                                    <div class="tab-content">
+                                        <div role="tabpanel" class="tab-pane fade in active" id="graphs2">
+                                            <dl>
+                                                <dt>SWARM</dt>
+                                                <dd>
+                                                    <div class="progress progress-Swarm">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>LEGION</dt>
+                                                <dd>
+                                                    <div class="progress progress-Legion">
+                                                        <div class="progress-bar" role="progressbar" style="width: 100%;">
+                                                            <strong>29 600</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>FACELESS</dt>
+                                                <dd>
+                                                    <div class="progress progress-Faceless">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                            </dl>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="clearfix"></div>
+                            </div>
+                            <div class="item ">
+                                <div>
+                                    <h2 class="pull-left">JMUS</h2>
+                                </div>
+                                <div class="clearfix"></div>
+                                <div>
+                                    <dl>
+                                        <dt><small>CAPTURED BY:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/CyHusker">CyHusker</a></h3></dd>
+                                        <dt><small>LEADER:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/Helium">Helium</a></h3></dd>
+                                    </dl>
+                                    <div class="tab-content">
+                                        <div role="tabpanel" class="tab-pane fade in active" id="graphs2">
+                                            <dl>
+                                                <dt>SWARM</dt>
+                                                <dd>
+                                                    <div class="progress progress-Swarm">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>LEGION</dt>
+                                                <dd>
+                                                    <div class="progress progress-Legion">
+                                                        <div class="progress-bar" role="progressbar" style="width: 100%;">
+                                                            <strong>59 650</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>FACELESS</dt>
+                                                <dd>
+                                                    <div class="progress progress-Faceless">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                            </dl>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="clearfix"></div>
+                            </div>
+                            <div class="item ">
+                                <div>
+                                    <h2 class="pull-left">FennixHunter</h2>
+                                </div>
+                                <div class="clearfix"></div>
+                                <div>
+                                    <dl>
+                                        <dt><small>CAPTURED BY:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/legionellahal">legionellahal</a></h3></dd>
+                                        <dt><small>LEADER:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/JBo">JBo</a></h3></dd>
+                                    </dl>
+                                    <div class="tab-content">
+                                        <div role="tabpanel" class="tab-pane fade in active" id="graphs2">
+                                            <dl>
+                                                <dt>SWARM</dt>
+                                                <dd>
+                                                    <div class="progress progress-Swarm">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>LEGION</dt>
+                                                <dd>
+                                                    <div class="progress progress-Legion">
+                                                        <div class="progress-bar" role="progressbar" style="width: 100%;">
+                                                            <strong>38 450</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>FACELESS</dt>
+                                                <dd>
+                                                    <div class="progress progress-Faceless">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                            </dl>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="clearfix"></div>
+                            </div>
+                            <div class="item ">
+                                <div>
+                                    <h2 class="pull-left">Alt3r3dstate</h2>
+                                </div>
+                                <div class="clearfix"></div>
+                                <div>
+                                    <dl>
+                                        <dt><small>CAPTURED BY:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/Alcok">Alcok</a></h3></dd>
+                                        <dt><small>LEADER:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/Galen">Galen</a></h3></dd>
+                                    </dl>
+                                    <div class="tab-content">
+                                        <div role="tabpanel" class="tab-pane fade in active" id="graphs2">
+                                            <dl>
+                                                <dt>SWARM</dt>
+                                                <dd>
+                                                    <div class="progress progress-Swarm">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>LEGION</dt>
+                                                <dd>
+                                                    <div class="progress progress-Legion">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>FACELESS</dt>
+                                                <dd>
+                                                    <div class="progress progress-Faceless">
+                                                        <div class="progress-bar" role="progressbar" style="width: 100%;">
+                                                            <strong>18 350</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                            </dl>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="clearfix"></div>
+                            </div>
+                            <div class="item ">
+                                <div>
+                                    <h2 class="pull-left">Kerik</h2>
+                                </div>
+                                <div class="clearfix"></div>
+                                <div>
+                                    <dl>
+                                        <dt><small>CAPTURED BY:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/Alcok">Alcok</a></h3></dd>
+                                        <dt><small>LEADER:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/Hammerhead_Shark">Hammerhead_Shark</a></h3></dd>
+                                    </dl>
+                                    <div class="tab-content">
+                                        <div role="tabpanel" class="tab-pane fade in active" id="graphs2">
+                                            <dl>
+                                                <dt>SWARM</dt>
+                                                <dd>
+                                                    <div class="progress progress-Swarm">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>LEGION</dt>
+                                                <dd>
+                                                    <div class="progress progress-Legion">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>FACELESS</dt>
+                                                <dd>
+                                                    <div class="progress progress-Faceless">
+                                                        <div class="progress-bar" role="progressbar" style="width: 100%;">
+                                                            <strong>8 450</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                            </dl>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="clearfix"></div>
+                            </div>
+                            <div class="item ">
+                                <div>
+                                    <h2 class="pull-left">Shadow69</h2>
+                                </div>
+                                <div class="clearfix"></div>
+                                <div>
+                                    <dl>
+                                        <dt><small>CAPTURED BY:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/Alcok">Alcok</a></h3></dd>
+                                        <dt><small>LEADER:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/Avalanche">Avalanche</a></h3></dd>
+                                    </dl>
+                                    <div class="tab-content">
+                                        <div role="tabpanel" class="tab-pane fade in active" id="graphs2">
+                                            <dl>
+                                                <dt>SWARM</dt>
+                                                <dd>
+                                                    <div class="progress progress-Swarm">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>LEGION</dt>
+                                                <dd>
+                                                    <div class="progress progress-Legion">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>FACELESS</dt>
+                                                <dd>
+                                                    <div class="progress progress-Faceless">
+                                                        <div class="progress-bar" role="progressbar" style="width: 100%;">
+                                                            <strong>4 700</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                            </dl>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="clearfix"></div>
+                            </div>
+                            <div class="item ">
+                                <div>
+                                    <h2 class="pull-left">Ambr0sia</h2>
+                                </div>
+                                <div class="clearfix"></div>
+                                <div>
+                                    <dl>
+                                        <dt><small>CAPTURED BY:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/Alcok">Alcok</a></h3></dd>
+                                        <dt><small>LEADER:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/Hammerhead_Shark">Hammerhead_Shark</a></h3></dd>
+                                    </dl>
+                                    <div class="tab-content">
+                                        <div role="tabpanel" class="tab-pane fade in active" id="graphs2">
+                                            <dl>
+                                                <dt>SWARM</dt>
+                                                <dd>
+                                                    <div class="progress progress-Swarm">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>LEGION</dt>
+                                                <dd>
+                                                    <div class="progress progress-Legion">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>FACELESS</dt>
+                                                <dd>
+                                                    <div class="progress progress-Faceless">
+                                                        <div class="progress-bar" role="progressbar" style="width: 100%;">
+                                                            <strong>13 250</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                            </dl>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="clearfix"></div>
+                            </div>
+                            <div class="item ">
+                                <div>
+                                    <h2 class="pull-left">klnspl</h2>
+                                </div>
+                                <div class="clearfix"></div>
+                                <div>
+                                    <dl>
+                                        <dt><small>CAPTURED BY:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/Alcok">Alcok</a></h3></dd>
+                                        <dt><small>LEADER:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/Alcok">Alcok</a></h3></dd>
+                                    </dl>
+                                    <div class="tab-content">
+                                        <div role="tabpanel" class="tab-pane fade in active" id="graphs2">
+                                            <dl>
+                                                <dt>SWARM</dt>
+                                                <dd>
+                                                    <div class="progress progress-Swarm">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>LEGION</dt>
+                                                <dd>
+                                                    <div class="progress progress-Legion">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>FACELESS</dt>
+                                                <dd>
+                                                    <div class="progress progress-Faceless">
+                                                        <div class="progress-bar" role="progressbar" style="width: 100%;">
+                                                            <strong>11 250</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                            </dl>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="clearfix"></div>
+                            </div>
+                            <div class="item ">
+                                <div>
+                                    <h2 class="pull-left">FloppyDrive</h2>
+                                </div>
+                                <div class="clearfix"></div>
+                                <div>
+                                    <dl>
+                                        <dt><small>CAPTURED BY:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/Alcok">Alcok</a></h3></dd>
+                                        <dt><small>LEADER:</small></dt>
+                                        <dd><h3 class="lowercase"><a href="/Player/Details/Aslaug">Aslaug</a></h3></dd>
+                                    </dl>
+                                    <div class="tab-content">
+                                        <div role="tabpanel" class="tab-pane fade in active" id="graphs2">
+                                            <dl>
+                                                <dt>SWARM</dt>
+                                                <dd>
+                                                    <div class="progress progress-Swarm">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>LEGION</dt>
+                                                <dd>
+                                                    <div class="progress progress-Legion">
+                                                        <div class="progress-bar" role="progressbar" style="width: 0%;">
+                                                            <strong>0</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                                <dt>FACELESS</dt>
+                                                <dd>
+                                                    <div class="progress progress-Faceless">
+                                                        <div class="progress-bar" role="progressbar" style="width: 100%;">
+                                                            <strong>61 500</strong>
+                                                        </div>
+                                                    </div>
+                                                </dd>
+                                            </dl>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="clearfix"></div>
+                            </div>
+                    </div><!-- /Carousel  -->
+                    <h4>Discovered By:</h4>
+                    <div class="Swarm col-xs-12 inset bottom-buffer">
+                        <div class="col-xs-5 row">
+                            <a href="/Player/Details/sethowar">
+                                <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile39250.jpg?refresh=1208" class="img-responsive gold-status" />
+                            </a>
+                        </div>
+                        <div class="col-xs-7">
+                            <h2 class="hidden-xs lowercase">
+                                <a href="/Player/Details/sethowar">
+                                    <span class=""></span>
+                                    sethowar
+                                    <span class=""></span>
+                                </a>
+                            </h2>
+                            <h3 class="visible-xs lowercase">
+                                <a href="/Player/Details/sethowar">
+                                    <span class=""></span>
+                                    sethowar
+                                    <span class=""></span>
+                                </a>
+                            </h3>
+                            <h3>Level 184</h3>
+                            <h3>Swarm</h3>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="row">
+            <div class="col-xs-12">
+                <div class="divider top-buffer"></div>
+            </div>
+        </div>
+    <div class="row">
+            <div class="col-xs-12 top-buffer">
+                <h1>Atlantis Leaderboard</h1>
+            </div>
+            <div class="col-md-4 col-sm-12 col-xs-12 top-buffer">
+                    <div class="Swarm col-xs-12 inset bottom-buffer">
+                        <div class="one"></div>
+                        <div class="row col-xs-4">
+                            <a href="/Player/Details/las3r">
+                                <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile123079.jpg?refresh=1038" class="img-responsive " alt="Profile Picture" />
+                            </a>
+                        </div>
+                        <div class="col-xs-7">
+                            <h3 class="lowercase">
+                                <a href="/Player/Details/las3r">
+                                    <span class=""></span>
+                                    las3r
+                                    <span class=""></span>
+                                </a>
+                            </h3>
+                            <h5></h5>
+                            <h5>Enlisted: 12/26/2013</h5>
+                            <h5>35</h5>
+                        </div>
+                    </div>
+                    <div class="Swarm col-xs-12 inset bottom-buffer">
+                        <div class="two"></div>
+                        <div class="row col-xs-4">
+                            <a href="/Player/Details/sethowar">
+                                <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile39250.jpg?refresh=1208" class="img-responsive gold-status" alt="Profile Picture " />
+                            </a>
+                        </div>
+                        <div class="col-xs-7">
+                            <h3 class="lowercase">
+                                <a href="/Player/Details/sethowar">
+                                    <span class=""></span>
+                                    sethowar
+                                    <span class=""></span>
+                                </a>
+                            </h3>
+                            <h5></h5>
+                            <h5>Enlisted: 5/1/2013</h5>
+                            <h5>32</h5>
+                        </div>
+                    </div>
+                    <div class="Swarm col-xs-12 inset bottom-buffer">
+                        <div class="three"></div>
+                        <div class="row col-xs-4">
+                            <a href="/Player/Details/poopascoopa">
+                                <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile11138.jpg?refresh=0313" class="img-responsive gold-status" alt="Profile Picture" />
+                            </a>
+
+                        </div>
+                        <div class="col-xs-7">
+                            <h3 class="lowercase">
+                                <a href="/Player/Details/poopascoopa">
+                                    <span class=""></span>
+                                    poopascoopa
+                                    <span class=""></span>
+                                </a>
+                            </h3>
+                            <h5></h5>
+                            <h5>Enlisted: 12/20/2012</h5>
+                            <h5>28</h5>
+                        </div>
+                    </div>
+                <table class="table table-hover table-responsive">
+                    <tbody>
+                            <tr class="Swarm">
+                                <td  class='TopCell' >4</td>
+                                <td  class='TopCell' >
+                                    <a href="/Player/Details/TacoBell4422">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/DefaultSwarmProfilePic.png" class="img-responsive " alt="Profile Picture" />
+                                    </a>
+                                </td>
+                                <td  class='TopCell' >
+                                    <a href="/Player/Details/TacoBell4422">
+                                        <span class=""></span>
+                                        TacoBell4422
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td  class='TopCell' >23</td>
+                            </tr>
+                            <tr class="Swarm">
+                                <td >5</td>
+                                <td >
+                                    <a href="/Player/Details/jkk3014">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile167455.jpg?refresh=0201" class="img-responsive " alt="Profile Picture" />
+                                    </a>
+                                </td>
+                                <td >
+                                    <a href="/Player/Details/jkk3014">
+                                        <span class=""></span>
+                                        jkk3014
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td >22</td>
+                            </tr>
+                            <tr class="Swarm">
+                                <td >6</td>
+                                <td >
+                                    <a href="/Player/Details/GreenTea">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile278020.jpg?refresh=0517" class="img-responsive gold-status" alt="Profile Picture" />
+                                    </a>
+                                </td>
+                                <td >
+                                    <a href="/Player/Details/GreenTea">
+                                        <span class=""></span>
+                                        GreenTea
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td >21</td>
+                            </tr>
+                            <tr class="Swarm">
+                                <td >7</td>
+                                <td >
+                                    <a href="/Player/Details/autronity">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile67524.jpg?refresh=1212" class="img-responsive " alt="Profile Picture" />
+                                    </a>
+                                </td>
+                                <td >
+                                    <a href="/Player/Details/autronity">
+                                        <span class=""></span>
+                                        autronity
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td >20</td>
+                            </tr>
+                            <tr class="Swarm">
+                                <td >8</td>
+                                <td >
+                                    <a href="/Player/Details/niceman">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile131326.jpg?refresh=1143" class="img-responsive gold-status" alt="Profile Picture" />
+                                    </a>
+                                </td>
+                                <td >
+                                    <a href="/Player/Details/niceman">
+                                        <span class=""></span>
+                                        niceman
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td >19</td>
+                            </tr>
+                            <tr class="Swarm">
+                                <td >9</td>
+                                <td >
+                                    <a href="/Player/Details/Yerin">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile278079.jpg?refresh=0719" class="img-responsive gold-status" alt="Profile Picture" />
+                                    </a>
+                                </td>
+                                <td >
+                                    <a href="/Player/Details/Yerin">
+                                        <span class=""></span>
+                                        Yerin
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td >17</td>
+                            </tr>
+                            <tr class="Swarm">
+                                <td >10</td>
+                                <td >
+                                    <a href="/Player/Details/Rider">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile12042.jpg?refresh=0628" class="img-responsive gold-status" alt="Profile Picture" />
+                                    </a>
+                                </td>
+                                <td >
+                                    <a href="/Player/Details/Rider">
+                                        <span class=""></span>
+                                        Rider
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td >16</td>
+                            </tr>
+                            <tr class="Swarm">
+                                <td >10</td>
+                                <td >
+                                    <a href="/Player/Details/Top_Hat">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile22855.jpg?refresh=0514" class="img-responsive gold-status" alt="Profile Picture" />
+                                    </a>
+                                </td>
+                                <td >
+                                    <a href="/Player/Details/Top_Hat">
+                                        <span class=""></span>
+                                        Top_Hat
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td >16</td>
+                            </tr>
+                            <tr class="Swarm">
+                                <td >10</td>
+                                <td >
+                                    <a href="/Player/Details/IcyWildfire66">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile278029.jpg?refresh=0130" class="img-responsive " alt="Profile Picture" />
+                                    </a>
+                                </td>
+                                <td >
+                                    <a href="/Player/Details/IcyWildfire66">
+                                        <span class=""></span>
+                                        IcyWildfire66
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td >16</td>
+                            </tr>
+                            <tr class="Swarm">
+                                <td >13</td>
+                                <td >
+                                    <a href="/Player/Details/Artz">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile216101.jpg?refresh=1159" class="img-responsive " alt="Profile Picture" />
+                                    </a>
+                                </td>
+                                <td >
+                                    <a href="/Player/Details/Artz">
+                                        <span class=""></span>
+                                        Artz
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td >13</td>
+                            </tr>
+                            <tr class="Swarm">
+                                <td >14</td>
+                                <td >
+                                    <a href="/Player/Details/SonicQ">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile123281.jpg?refresh=0451" class="img-responsive " alt="Profile Picture" />
+                                    </a>
+                                </td>
+                                <td >
+                                    <a href="/Player/Details/SonicQ">
+                                        <span class=""></span>
+                                        SonicQ
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td >12</td>
+                            </tr>
+                            <tr class="Swarm">
+                                <td >15</td>
+                                <td >
+                                    <a href="/Player/Details/ChainsawSlacker">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile271953.jpg?refresh=0507" class="img-responsive " alt="Profile Picture" />
+                                    </a>
+                                </td>
+                                <td >
+                                    <a href="/Player/Details/ChainsawSlacker">
+                                        <span class=""></span>
+                                        ChainsawSlacker
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td >11</td>
+                            </tr>
+                            <tr class="Swarm">
+                                <td >16</td>
+                                <td >
+                                    <a href="/Player/Details/RedOctober">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile27598.jpg?refresh=0628" class="img-responsive " alt="Profile Picture" />
+                                    </a>
+                                </td>
+                                <td >
+                                    <a href="/Player/Details/RedOctober">
+                                        <span class=""></span>
+                                        RedOctober
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td >8</td>
+                            </tr>
+                            <tr class="Swarm">
+                                <td >16</td>
+                                <td >
+                                    <a href="/Player/Details/roosterman">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile64892.jpg?refresh=0852" class="img-responsive gold-status" alt="Profile Picture" />
+                                    </a>
+                                </td>
+                                <td >
+                                    <a href="/Player/Details/roosterman">
+                                        <span class=""></span>
+                                        roosterman
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td >8</td>
+                            </tr>
+                            <tr class="Swarm">
+                                <td >16</td>
+                                <td >
+                                    <a href="/Player/Details/PeoriaFalcon">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile93666.jpg?refresh=0114" class="img-responsive gold-status" alt="Profile Picture" />
+                                    </a>
+                                </td>
+                                <td >
+                                    <a href="/Player/Details/PeoriaFalcon">
+                                        <span class=""></span>
+                                        PeoriaFalcon
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td >8</td>
+                            </tr>
+                            <tr class="Swarm">
+                                <td >16</td>
+                                <td >
+                                    <a href="/Player/Details/LizzieB">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile114894.jpg?refresh=1006" class="img-responsive gold-status" alt="Profile Picture" />
+                                    </a>
+                                </td>
+                                <td >
+                                    <a href="/Player/Details/LizzieB">
+                                        <span class=""></span>
+                                        LizzieB
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td >8</td>
+                            </tr>
+                            <tr class="Swarm">
+                                <td >16</td>
+                                <td >
+                                    <a href="/Player/Details/forestman">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile160164.jpg?refresh=0443" class="img-responsive " alt="Profile Picture" />
+                                    </a>
+                                </td>
+                                <td >
+                                    <a href="/Player/Details/forestman">
+                                        <span class=""></span>
+                                        forestman
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td >8</td>
+                            </tr>
+                            <tr class="Swarm">
+                                <td >21</td>
+                                <td >
+                                    <a href="/Player/Details/JadeHero31">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile273569.jpg?refresh=0740" class="img-responsive " alt="Profile Picture" />
+                                    </a>
+                                </td>
+                                <td >
+                                    <a href="/Player/Details/JadeHero31">
+                                        <span class=""></span>
+                                        JadeHero31
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td >6</td>
+                            </tr>
+                            <tr class="Swarm">
+                                <td >22</td>
+                                <td >
+                                    <a href="/Player/Details/rage123">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile162612.jpg?refresh=1012" class="img-responsive " alt="Profile Picture" />
+                                    </a>
+                                </td>
+                                <td >
+                                    <a href="/Player/Details/rage123">
+                                        <span class=""></span>
+                                        rage123
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td >4</td>
+                            </tr>
+                            <tr class="Swarm">
+                                <td >23</td>
+                                <td >
+                                    <a href="/Player/Details/ww72">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile206619.jpg?refresh=1127" class="img-responsive " alt="Profile Picture" />
+                                    </a>
+                                </td>
+                                <td >
+                                    <a href="/Player/Details/ww72">
+                                        <span class=""></span>
+                                        ww72
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td >1</td>
+                            </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="col-md-4 col-sm-12 col-xs-12 top-buffer">
+                    <div class="Legion col-xs-12 inset bottom-buffer">
+                        <div class="one"></div>
+                        <div class="row col-xs-4">
+                            <a href="/Player/Details/Helium">
+                                <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile160323.jpg?refresh=0124" class="img-responsive " alt="Profile Picture" />
+                            </a>
+                        </div>
+                        <div class="col-xs-7">
+                            <h3 class="lowercase">
+                                <a href="/Player/Details/Helium">
+                                    <span class=""></span>
+                                    Helium
+                                    <span class=""></span>
+                                </a>
+                            </h3>
+                            <h5></h5>
+                            <h5>Enlisted: 9/17/2014</h5>
+                            <h5>19</h5>
+                        </div>
+                    </div>
+                    <div class="Legion col-xs-12 inset bottom-buffer">
+                        <div class="two"></div>
+                        <div class="row col-xs-4">
+                            <a href="/Player/Details/CyHusker">
+                                <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile274387.jpg?refresh=0216" class="img-responsive " alt="Profile Picture" />
+                            </a>
+                        </div>
+                        <div class="col-xs-7">
+                            <h3 class="lowercase">
+                                <a href="/Player/Details/CyHusker">
+                                    <span class=""></span>
+                                    CyHusker
+                                    <span class=""></span>
+                                </a>
+                            </h3>
+                            <h5></h5>
+                            <h5>Enlisted: 1/4/2022</h5>
+                            <h5>19</h5>
+                        </div>
+                    </div>
+                    <div class="Legion col-xs-12 inset bottom-buffer">
+                        <div class="three"></div>
+                        <div class="row col-xs-4">
+                            <a href="/Player/Details/Bluebell4422">
+                                <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile278015.jpg?refresh=0141" class="img-responsive " alt="Profile Picture" />
+                            </a>
+                        </div>
+                        <div class="col-xs-7">
+                            <h3 class="lowercase">
+                                <a href="/Player/Details/Bluebell4422">
+                                    <span class=""></span>
+                                    Bluebell4422
+                                    <span class=""></span>
+                                </a>
+                            </h3>
+                            <h5></h5>
+                            <h5>Enlisted: 6/4/2026</h5>
+                            <h5>19</h5>
+                        </div>
+                    </div>
+                <table class="table table-hover table-responsive">
+                    <tbody>
+                            <tr class="Legion">
+                                <td  class='TopCell' >4</td>
+                                <td  class='TopCell' >
+                                    <a href="/Player/Details/buckshot001">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile246222.jpg?refresh=0254" class="img-responsive " />
+                                    </a>
+                                </td>
+                                <td  class='TopCell' >
+                                    <a href="/Player/Details/buckshot001">
+                                        <span class=""></span>
+                                        buckshot001
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td  class='TopCell' >18</td>
+                            </tr>
+                            <tr class="Legion">
+                                <td >5</td>
+                                <td >
+                                    <a href="/Player/Details/DlNGS90">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile85794.jpg?refresh=1024" class="img-responsive " />
+                                    </a>
+                                </td>
+                                <td >
+                                    <a href="/Player/Details/DlNGS90">
+                                        <span class=""></span>
+                                        DlNGS90
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td >17</td>
+                            </tr>
+                            <tr class="Legion">
+                                <td >6</td>
+                                <td >
+                                    <a href="/Player/Details/JBo">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile226400.jpg?refresh=1243" class="img-responsive " />
+                                    </a>
+                                </td>
+                                <td >
+                                    <a href="/Player/Details/JBo">
+                                        <span class=""></span>
+                                        JBo
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td >12</td>
+                            </tr>
+                            <tr class="Legion">
+                                <td >7</td>
+                                <td >
+                                    <a href="/Player/Details/Rogerio16">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile248824.jpg?refresh=0532" class="img-responsive " />
+                                    </a>
+                                </td>
+                                <td >
+                                    <a href="/Player/Details/Rogerio16">
+                                        <span class=""></span>
+                                        Rogerio16
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td >10</td>
+                            </tr>
+                            <tr class="Legion">
+                                <td >8</td>
+                                <td >
+                                    <a href="/Player/Details/Kizah">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile117481.jpg?refresh=1123" class="img-responsive " />
+                                    </a>
+                                </td>
+                                <td >
+                                    <a href="/Player/Details/Kizah">
+                                        <span class=""></span>
+                                        Kizah
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td >9</td>
+                            </tr>
+                            <tr class="Legion">
+                                <td >9</td>
+                                <td >
+                                    <a href="/Player/Details/jimthesqlguy">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile73169.jpg?refresh=0412" class="img-responsive " />
+                                    </a>
+                                </td>
+                                <td >
+                                    <a href="/Player/Details/jimthesqlguy">
+                                        <span class=""></span>
+                                        jimthesqlguy
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td >8</td>
+                            </tr>
+                            <tr class="Legion">
+                                <td >9</td>
+                                <td >
+                                    <a href="/Player/Details/Vovin">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile211672.jpg?refresh=1006" class="img-responsive " />
+                                    </a>
+                                </td>
+                                <td >
+                                    <a href="/Player/Details/Vovin">
+                                        <span class=""></span>
+                                        Vovin
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td >8</td>
+                            </tr>
+                            <tr class="Legion">
+                                <td >9</td>
+                                <td >
+                                    <a href="/Player/Details/FennixHunter">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile272865.jpg?refresh=1007" class="img-responsive " />
+                                    </a>
+                                </td>
+                                <td >
+                                    <a href="/Player/Details/FennixHunter">
+                                        <span class=""></span>
+                                        FennixHunter
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td >8</td>
+                            </tr>
+                            <tr class="Legion">
+                                <td >12</td>
+                                <td >
+                                    <a href="/Player/Details/FlowermouthTheLeech">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile271681.jpg?refresh=1110" class="img-responsive gold-status" />
+                                    </a>
+                                </td>
+                                <td >
+                                    <a href="/Player/Details/FlowermouthTheLeech">
+                                        <span class=""></span>
+                                        FlowermouthTheLeech
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td >6</td>
+                            </tr>
+                            <tr class="Legion">
+                                <td >13</td>
+                                <td >
+                                    <a href="/Player/Details/legionellahal">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile20316.jpg?refresh=0141" class="img-responsive gold-status" />
+                                    </a>
+                                </td>
+                                <td >
+                                    <a href="/Player/Details/legionellahal">
+                                        <span class=""></span>
+                                        legionellahal
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td >5</td>
+                            </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="col-md-4 col-sm-12 col-xs-12 top-buffer">
+                    <div class="Faceless col-xs-12 inset bottom-buffer">
+                        <div class="one"></div>
+                        <div class="row col-xs-4">
+                            <a href="/Player/Details/Alcok">
+                                <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile165098.jpg?refresh=1035" class="img-responsive gold-status" alt="Profile Picture" />
+                            </a>
+                        </div>
+                        <div class="col-xs-7">
+                            <h3 class="lowercase">
+                                <a href="/Player/Details/Alcok">
+                                    <span class="gold-star"></span>
+                                    Alcok
+                                    <span class=""></span>
+                                </a>
+                            </h3>
+                            <h5></h5>
+                            <h5>Enlisted: 10/26/2014</h5>
+                            <h5>22</h5>
+                        </div>
+                    </div>
+                    <div class="Faceless col-xs-12 inset bottom-buffer">
+                        <div class="two"></div>
+                        <div class="row col-xs-4">
+                            <a href="/Player/Details/Aslaug">
+                                <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile233693.jpg?refresh=1236" class="img-responsive " alt="Profile Picture" />
+                            </a>
+                        </div>
+                        <div class="col-xs-7">
+                            <h3 class="lowercase">
+                                <a href="/Player/Details/Aslaug">
+                                    <span class=""></span>
+                                    Aslaug
+                                    <span class=""></span>
+                                </a>
+                            </h3>
+                            <h5></h5>
+                            <h5>Enlisted: 9/12/2016</h5>
+                            <h5>17</h5>
+                        </div>
+                    </div>
+                    <div class="Faceless col-xs-12 inset bottom-buffer">
+                        <div class="three"></div>
+                        <div class="row col-xs-4">
+                            <a href="/Player/Details/Galen">
+                                <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile208306.jpg?refresh=0830" class="img-responsive " alt="Profile Picture" />
+                            </a>
+                        </div>
+                        <div class="col-xs-7">
+                            <h3 class="lowercase">
+                                <a href="/Player/Details/Galen">
+                                    <span class=""></span>
+                                    Galen
+                                    <span class=""></span>
+                                </a>
+                            </h3>
+                            <h5></h5>
+                            <h5>Enlisted: 10/17/2015</h5>
+                            <h5>16</h5>
+                        </div>
+                    </div>
+                <table class="table table-hover table-responsive">
+                    <tbody>
+                            <tr class="Faceless">
+                                <td  class='TopCell' >4</td>
+                                <td  class='TopCell' >
+                                    <a href="/Player/Details/Avalanche">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/DefaultFacelessProfilePic.png" class="img-responsive " />
+                                    </a>
+                                </td>
+                                <td  class='TopCell' >
+                                    <a href="/Player/Details/Avalanche">
+                                        <span class=""></span>
+                                        Avalanche
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td  class='TopCell' >14</td>
+                            </tr>
+                            <tr class="Faceless">
+                                <td >5</td>
+                                <td >
+                                    <a href="/Player/Details/Hammerhead_Shark">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile161036.jpg?refresh=0847" class="img-responsive gold-status" />
+                                    </a>
+                                </td>
+                                <td >
+                                    <a href="/Player/Details/Hammerhead_Shark">
+                                        <span class=""></span>
+                                        Hammerhead_Shark
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td >8</td>
+                            </tr>
+                            <tr class="Faceless">
+                                <td >6</td>
+                                <td >
+                                    <a href="/Player/Details/Kerik">
+                                        <img src="https://qonqrstorageeast.blob.core.windows.net/playerimages/profile191386.jpg?refresh=0227" class="img-responsive " />
+                                    </a>
+                                </td>
+                                <td >
+                                    <a href="/Player/Details/Kerik">
+                                        <span class=""></span>
+                                        Kerik
+                                        <span class=""></span>
+                                    </a>
+                                </td>
+                                <td >7</td>
+                            </tr>
+                    </tbody>
+                </table>
+            </div>
+    </div>
+</div><!-- /page-content inset -->
+
+
+
+
+        </div>
+    </div>
+
+    <script src="/Scripts/jquery-3.1.1.min.js"></script>
+    <script src="/Scripts/jquery-ui.min.js"></script>
+    <script src="/Scripts/bootstrap.min.js"></script>
+    <script>
+        $("#menu-toggle").click(function (e) {
+            e.preventDefault();
+            $(".wrapper").toggleClass("active");
+        });
+    </script>
+    
+    <script>
+        var currentIndex = 0;
+
+        // Zone Pin Clicked
+        function selectZone(index) {
+            $('.carousel').carousel(index);
+            activatePin(index);
+        }
+        // Carousel Turned
+        $('.carousel').on('slide.bs.carousel', function (e) {
+            if (e.direction == "left") {
+                currentIndex++;
+                if (currentIndex > 18) {
+                    currentIndex = 0;
+                }
+            }
+            else {
+                currentIndex--;
+                if (currentIndex < 0) {
+                    currentIndex = 18;
+                }
+            }
+            activatePin(currentIndex);
+        })
+        // Highlight Correct Pin
+        function activatePin(index) {
+            $('.pin').each(function () {
+                var pin = document.getElementById($(this)[0].id);
+                var oldClass = pin.getAttribute("class").toString();
+                var newClass = oldClass.replace("grid-active", "");
+                pin.setAttribute("class", newClass);
+            });
+            var pin = document.getElementById('pin' + index);
+            var oldClass = pin.getAttribute("class");
+            pin.setAttribute("class", oldClass + " grid-active");
+
+            currentIndex = index;
+        }
+
+        $(function () {
+            startTime();
+        });
+
+        function startTime() {
+            var today = new Date(new Date().toUTCString().substr(0, 25));
+            var h = today.getHours();
+            var timeOfDay = (h < 12) ? "AM" : "PM";
+            h = (h > 12) ? h - 12 : h;
+            h = (h == 0) ? 12 : h;
+
+            var m = today.getMinutes();
+            var s = today.getSeconds();
+            m = checkTime(m);
+            s = checkTime(s);
+            document.getElementById('utcTop').innerHTML = h + ":" + m + ":" + s + " " + timeOfDay;
+            document.getElementById('utcBottom').innerHTML = today.toDateString() + " QST";
+            var t = setTimeout(function () { startTime() }, 500);
+        }
+        function checkTime(i) {
+            if (i < 10) { i = "0" + i };  // add zero in front of numbers < 10
+            return i;
+        }
+    </script>
+
+        <script src='https://api.mapbox.com/mapbox-gl-js/v1.10.1/mapbox-gl.js'></script>
+        <link href='https://api.mapbox.com/mapbox-gl-js/v1.10.1/mapbox-gl.css' rel='stylesheet' />
+        <script>
+        var map = null;
+        function getMap(zoomLevel, lat, lon) {
+            mapboxgl.accessToken = 'pk.REDACTED.REDACTED';
+
+            map = new mapboxgl.Map({
+            container: 'map',
+            style: 'mapbox://styles/mapbox/dark-v10',
+            zoom: zoomLevel,
+            center: [lon, lat]
+            });
+        }
+
+        // Add zones to the map
+        function addZones() {
+
+                            // create a DOM element for the marker
+                            var el = document.createElement('div');
+                            el.className = 'marker';
+                            el.style.backgroundImage = 'url(/Images/pin_s_sm.png)';
+                            el.addEventListener('click', function () {
+                                window.alert('a1elec');
+                            });
+                            var marker = new mapboxgl.Marker(el);
+                            marker.setLngLat([-7.288, 36.306111]);
+                            marker.addTo(map);
+                        
+                            // create a DOM element for the marker
+                            var el = document.createElement('div');
+                            el.className = 'marker';
+                            el.style.backgroundImage = 'url(/Images/pin_s_sm.png)';
+                            el.addEventListener('click', function () {
+                                window.alert('sethowar');
+                            });
+                            var marker = new mapboxgl.Marker(el);
+                            marker.setLngLat([-7.301889, 36.282302]);
+                            marker.addTo(map);
+                        
+                            // create a DOM element for the marker
+                            var el = document.createElement('div');
+                            el.className = 'marker';
+                            el.style.backgroundImage = 'url(/Images/pin_s_sm.png)';
+                            el.addEventListener('click', function () {
+                                window.alert('tedly');
+                            });
+                            var marker = new mapboxgl.Marker(el);
+                            marker.setLngLat([-7.274111, 36.282302]);
+                            marker.addTo(map);
+                        
+                            // create a DOM element for the marker
+                            var el = document.createElement('div');
+                            el.className = 'marker';
+                            el.style.backgroundImage = 'url(/Images/pin_s_sm.png)';
+                            el.addEventListener('click', function () {
+                                window.alert('poopascoopa');
+                            });
+                            var marker = new mapboxgl.Marker(el);
+                            marker.setLngLat([-7.315778, 36.258492]);
+                            marker.addTo(map);
+                        
+                            // create a DOM element for the marker
+                            var el = document.createElement('div');
+                            el.className = 'marker';
+                            el.style.backgroundImage = 'url(/Images/pin_s_sm.png)';
+                            el.addEventListener('click', function () {
+                                window.alert('NuclearCowboyz');
+                            });
+                            var marker = new mapboxgl.Marker(el);
+                            marker.setLngLat([-7.288, 36.258492]);
+                            marker.addTo(map);
+                        
+                            // create a DOM element for the marker
+                            var el = document.createElement('div');
+                            el.className = 'marker';
+                            el.style.backgroundImage = 'url(/Images/pin_s_sm.png)';
+                            el.addEventListener('click', function () {
+                                window.alert('Intmadatrs');
+                            });
+                            var marker = new mapboxgl.Marker(el);
+                            marker.setLngLat([-7.260222, 36.258492]);
+                            marker.addTo(map);
+                        
+                            // create a DOM element for the marker
+                            var el = document.createElement('div');
+                            el.className = 'marker';
+                            el.style.backgroundImage = 'url(/Images/pin_l_sm.png)';
+                            el.addEventListener('click', function () {
+                                window.alert('Bluebell4422');
+                            });
+                            var marker = new mapboxgl.Marker(el);
+                            marker.setLngLat([-7.385222, 36.187063]);
+                            marker.addTo(map);
+                        
+                            // create a DOM element for the marker
+                            var el = document.createElement('div');
+                            el.className = 'marker';
+                            el.style.backgroundImage = 'url(/Images/pin_l_sm.png)';
+                            el.addEventListener('click', function () {
+                                window.alert('Rogerio16');
+                            });
+                            var marker = new mapboxgl.Marker(el);
+                            marker.setLngLat([-7.399111, 36.163254]);
+                            marker.addTo(map);
+                        
+                            // create a DOM element for the marker
+                            var el = document.createElement('div');
+                            el.className = 'marker';
+                            el.style.backgroundImage = 'url(/Images/pin_l_sm.png)';
+                            el.addEventListener('click', function () {
+                                window.alert('DlNGS90');
+                            });
+                            var marker = new mapboxgl.Marker(el);
+                            marker.setLngLat([-7.371333, 36.163254]);
+                            marker.addTo(map);
+                        
+                            // create a DOM element for the marker
+                            var el = document.createElement('div');
+                            el.className = 'marker';
+                            el.style.backgroundImage = 'url(/Images/pin_l_sm.png)';
+                            el.addEventListener('click', function () {
+                                window.alert('Vovin');
+                            });
+                            var marker = new mapboxgl.Marker(el);
+                            marker.setLngLat([-7.413, 36.139444]);
+                            marker.addTo(map);
+                        
+                            // create a DOM element for the marker
+                            var el = document.createElement('div');
+                            el.className = 'marker';
+                            el.style.backgroundImage = 'url(/Images/pin_l_sm.png)';
+                            el.addEventListener('click', function () {
+                                window.alert('JMUS');
+                            });
+                            var marker = new mapboxgl.Marker(el);
+                            marker.setLngLat([-7.385222, 36.139444]);
+                            marker.addTo(map);
+                        
+                            // create a DOM element for the marker
+                            var el = document.createElement('div');
+                            el.className = 'marker';
+                            el.style.backgroundImage = 'url(/Images/pin_l_sm.png)';
+                            el.addEventListener('click', function () {
+                                window.alert('FennixHunter');
+                            });
+                            var marker = new mapboxgl.Marker(el);
+                            marker.setLngLat([-7.357444, 36.139444]);
+                            marker.addTo(map);
+                        
+                            // create a DOM element for the marker
+                            var el = document.createElement('div');
+                            el.className = 'marker';
+                            el.style.backgroundImage = 'url(/Images/pin_f_sm.png)';
+                            el.addEventListener('click', function () {
+                                window.alert('Alt3r3dstate');
+                            });
+                            var marker = new mapboxgl.Marker(el);
+                            marker.setLngLat([-7.190778, 36.187063]);
+                            marker.addTo(map);
+                        
+                            // create a DOM element for the marker
+                            var el = document.createElement('div');
+                            el.className = 'marker';
+                            el.style.backgroundImage = 'url(/Images/pin_f_sm.png)';
+                            el.addEventListener('click', function () {
+                                window.alert('Kerik');
+                            });
+                            var marker = new mapboxgl.Marker(el);
+                            marker.setLngLat([-7.204667, 36.163254]);
+                            marker.addTo(map);
+                        
+                            // create a DOM element for the marker
+                            var el = document.createElement('div');
+                            el.className = 'marker';
+                            el.style.backgroundImage = 'url(/Images/pin_f_sm.png)';
+                            el.addEventListener('click', function () {
+                                window.alert('Shadow69');
+                            });
+                            var marker = new mapboxgl.Marker(el);
+                            marker.setLngLat([-7.176889, 36.163254]);
+                            marker.addTo(map);
+                        
+                            // create a DOM element for the marker
+                            var el = document.createElement('div');
+                            el.className = 'marker';
+                            el.style.backgroundImage = 'url(/Images/pin_f_sm.png)';
+                            el.addEventListener('click', function () {
+                                window.alert('Ambr0sia');
+                            });
+                            var marker = new mapboxgl.Marker(el);
+                            marker.setLngLat([-7.218556, 36.139444]);
+                            marker.addTo(map);
+                        
+                            // create a DOM element for the marker
+                            var el = document.createElement('div');
+                            el.className = 'marker';
+                            el.style.backgroundImage = 'url(/Images/pin_f_sm.png)';
+                            el.addEventListener('click', function () {
+                                window.alert('klnspl');
+                            });
+                            var marker = new mapboxgl.Marker(el);
+                            marker.setLngLat([-7.190778, 36.139444]);
+                            marker.addTo(map);
+                        
+                            // create a DOM element for the marker
+                            var el = document.createElement('div');
+                            el.className = 'marker';
+                            el.style.backgroundImage = 'url(/Images/pin_f_sm.png)';
+                            el.addEventListener('click', function () {
+                                window.alert('FloppyDrive');
+                            });
+                            var marker = new mapboxgl.Marker(el);
+                            marker.setLngLat([-7.163, 36.139444]);
+                            marker.addTo(map);
+                                    // Add Prime last so that it sits on top
+            // create a DOM element for the marker
+            var el = document.createElement('div');
+            el.className = 'marker';
+            el.style.backgroundImage = 'url(/Images/pin_u_sm.png)';
+            el.addEventListener('click', function () {
+                window.alert('Atlantis Prime');
+            });
+            var marker = new mapboxgl.Marker(el);
+            marker.setLngLat([-7.288, 36.195]);
+            marker.addTo(map);
+        }
+
+        $(function () {
+            getMap(10, 36.195, -7.288);
+            addZones();
+            setTimeout( function(){
+               $( "#terrain" ).toggleClass("active");
+               $( "#tactical" ).toggleClass("active");
+               $( "#rules" ).toggleClass("active");
+            }  , 500 );
+
+            $('[data-toggle="tooltip"]').tooltip()
+        });
+
+        </script>
+
+</body>
+</html>

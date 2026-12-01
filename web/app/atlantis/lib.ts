@@ -122,7 +122,6 @@ export interface Interval {
   prevIndex: number;
   gained: number;
   minutes: number;
-  perHour: number;
 }
 
 export async function fetchIndex(base: string): Promise<AtlantisIndex> {
@@ -188,7 +187,6 @@ export function deriveIntervals(values: (number | null)[], obsTs: number[]): Int
         prevIndex: prevIdx,
         gained,
         minutes,
-        perHour: minutes > 0 ? (gained / minutes) * 60 : 0,
       });
     }
     prevIdx = i;
@@ -201,7 +199,7 @@ const ROLLING_WINDOW_S = 3600;
 // server's clock. Half the collector's five-minute step keeps them a window.
 const ROLLING_SLACK_S = 150;
 
-/** Launches per hour over the 60 minutes ending at each observation. */
+/** Change per hour in a running total over the 60 minutes ending at each observation. */
 export function rollingHourRates(values: (number | null)[], obsTs: number[]): (number | null)[] {
   const result: (number | null)[] = new Array(values.length).fill(null);
   const seen: number[] = [];
@@ -279,19 +277,19 @@ export function holderOf(zone: ZoneData, idx: number): string | null {
   return best[1] > 0 ? best[0] : null;
 }
 
-export function computePerHourRates(
-  raw: (number | null)[],
-  obsTs: number[],
+/**
+ * Launches gained, summed into a running total. Not `launches_total`: that is the sum of
+ * whoever is on the board, so a player dropping off it reads as launches going backwards.
+ */
+export function cumulativeGains(
+  gained: (number | null)[],
+  onBoard: (number | null)[],
 ): (number | null)[] {
-  const result: (number | null)[] = new Array(raw.length).fill(null);
-  // A gain at i is already measured against the observation before it, so the
-  // first gain has a rate too; waiting for a second one dropped it.
-  for (let i = 1; i < raw.length; i++) {
-    if (raw[i] === null) continue;
-    const minutes = (obsTs[i] - obsTs[i - 1]) / 60;
-    result[i] = minutes > 0 ? (raw[i]! / minutes) * 60 : 0;
-  }
-  return result;
+  let sum = 0;
+  return gained.map((g, i) => {
+    sum += g ?? 0;
+    return onBoard[i] === null ? null : sum;
+  });
 }
 
 /** A faction's bots across every zone, at each observation. */
@@ -309,12 +307,6 @@ export function factionBotTotals(month: MonthPayload, faction: string): (number 
     }
   }
   return totals;
-}
-
-export function perHourDeltas(values: (number | null)[], obsTs: number[]): (number | null)[] {
-  const result: (number | null)[] = new Array(values.length).fill(null);
-  for (const iv of deriveIntervals(values, obsTs)) result[iv.index] = iv.perHour;
-  return result;
 }
 
 export const FACTION_ORDER = ["Legion", "Swarm", "Faceless"] as const;

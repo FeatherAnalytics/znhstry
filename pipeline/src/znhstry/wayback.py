@@ -79,7 +79,10 @@ def _ingest_one(path: Path) -> bool:
 
     try:
         html = path.read_text(encoding="utf-8")
-        page = atlantis.parse_page(html, observed_at, source="wayback")
+        page = atlantis.parse_page(
+            html, observed_at, source="wayback",
+            previous_board=atlantis.previous_board(observed_at),
+        )
     except (ValueError, IndexError, KeyError, AttributeError) as exc:
         log.warning("wayback: %s failed to parse (%s)", ts, exc)
         return False

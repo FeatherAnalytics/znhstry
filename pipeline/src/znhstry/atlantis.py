@@ -243,9 +243,9 @@ def _triangle_faction(
         if faction:
             return faction
 
-    # Zones are named after players, and a triangle's zones are named after
-    # its own faction's players, so the page's leaderboard says which
-    # triangle it is when no formation zone does.
+    # Zones are named after the previous tournament's leaderboard, a triangle's zones
+    # after its own faction's players, so that board says which triangle it is when no
+    # formation zone does. December 2026 named all 18 zones after players.
     if factions_by_player:
         votes: dict[str, int] = {}
         for name in names:
@@ -306,7 +306,12 @@ def _zones(
     return counts, months
 
 
-def parse_page(html: str, observed_at: datetime, source: str = "portal") -> ParsedPage:
+def parse_page(
+    html: str,
+    observed_at: datetime,
+    source: str = "portal",
+    previous_board: dict[str, set[str]] | None = None,
+) -> ParsedPage:
     """Turn the page into the four frames and the schedule.
 
     Never raises. The schedule can be missing while the battle is already being fought, so
@@ -325,9 +330,8 @@ def parse_page(html: str, observed_at: datetime, source: str = "portal") -> Pars
     except LayoutChanged as exc:
         log.warning("atlantis: leaderboard did not parse (%s); writing none", exc)
 
-    factions_by_player: dict[str, set[str]] = {}
-    for row in leaderboard:
-        factions_by_player.setdefault(row["PlayerName"].lower(), set()).add(row["Faction"])
+    # The page's own board is the fallback for a month whose predecessor was never read.
+    factions_by_player = previous_board or _factions_by_player(leaderboard)
 
     counts: list[dict[str, Any]] = []
     months: list[dict[str, Any]] = []
@@ -353,6 +357,27 @@ def parse_page(html: str, observed_at: datetime, source: str = "portal") -> Pars
         ),
         schedule=schedule,
     )
+
+
+def _factions_by_player(rows: list[dict[str, Any]]) -> dict[str, set[str]]:
+    factions: dict[str, set[str]] = {}
+    for row in rows:
+        factions.setdefault(row["PlayerName"].lower(), set()).add(row["Faction"])
+    return factions
+
+
+def previous_board(observed_at: datetime) -> dict[str, set[str]]:
+    """The previous tournament's final leaderboard as player -> factions; empty if unread."""
+    previous = (_month_start(observed_at) - timedelta(days=1)).replace(day=1)
+    path = _root() / "leaderboard" / f"year={previous.year}" / "rows.parquet"
+    if not path.exists():
+        return {}
+    month = pl.read_parquet(path).filter(
+        pl.col("ObservedAtUtc").dt.year() == previous.year,
+        pl.col("ObservedAtUtc").dt.month() == previous.month,
+    )
+    final = month.filter(pl.col("ObservedAtUtc") == pl.col("ObservedAtUtc").max())
+    return _factions_by_player(final.to_dicts())
 
 
 def parse_outcome(html: str, observed_at: datetime) -> pl.DataFrame:
@@ -511,7 +536,8 @@ def scrape_atlantis() -> int:
         _record_outcome(html, observed_at, previous)
         return 0
 
-    page = parse_page(html, observed_at, source="portal")
+    board = previous_board(observed_at)
+    page = parse_page(html, observed_at, source="portal", previous_board=board)
     added, zones_added = _store(page, observed_at)
 
     ends_at = page.schedule.ends_at if page.schedule else None

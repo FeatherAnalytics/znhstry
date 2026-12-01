@@ -295,16 +295,17 @@ export function computePerHourRates(
 }
 
 /** A faction's bots across every zone, at each observation. */
-export function factionBotTotals(month: MonthPayload, faction: string): number[] {
+export function factionBotTotals(month: MonthPayload, faction: string): (number | null)[] {
   const key = faction.toLowerCase() as "legion" | "swarm" | "faceless";
-  const totals: number[] = new Array(month.observations.length).fill(0);
+  const totals: (number | null)[] = new Array(month.observations.length).fill(0);
   for (const zone of Object.values(month.zones)) {
     // A null is a zone we did not read, not bots leaving it. Counting it as zero
-    // would chart a collapse and a rebound that never happened.
-    let last = 0;
+    // would chart a collapse and a rebound that never happened, and before a zone's
+    // first read it would chart every stacked bot arriving at once.
+    let last: number | null = null;
     for (let i = 0; i < totals.length; i++) {
       last = zone[key][i] ?? last;
-      totals[i] += last;
+      totals[i] = last === null || totals[i] === null ? null : totals[i]! + last;
     }
   }
   return totals;

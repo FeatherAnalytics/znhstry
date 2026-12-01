@@ -8,9 +8,9 @@ import {
   formatDateTime,
   factionColor,
   factionHex,
-  computePerHourRates,
+  cumulativeGains,
   factionBotTotals,
-  perHourDeltas,
+  rollingHourRates,
   compact,
   FACTION_ORDER,
   type MonthPayload,
@@ -130,7 +130,10 @@ function FactionCharts({ month, tournament }: { month: MonthPayload; tournament:
     FACTION_ORDER.filter((f) => month.factions[f]).map((f) => ({
       label: f,
       color: factionHex(f),
-      values: computePerHourRates(month.factions[f].launches_gained, obsTs),
+      values: rollingHourRates(
+        cumulativeGains(month.factions[f].launches_gained, month.factions[f].launches_total),
+        obsTs,
+      ),
     }));
 
   const botSeries: Series[] =
@@ -142,7 +145,7 @@ function FactionCharts({ month, tournament }: { month: MonthPayload; tournament:
 
   const botDeltaSeries: Series[] = botSeries.map((s) => ({
     ...s,
-    values: perHourDeltas(s.values, obsTs),
+    values: rollingHourRates(s.values, obsTs),
   }));
 
   return (
@@ -151,19 +154,19 @@ function FactionCharts({ month, tournament }: { month: MonthPayload; tournament:
       <MultiSeries
         x={obsTs}
         series={rateSeries}
-        title="Launches per hour"
-        subtitle="normalized by interval length"
+        title="Launches, rolling 60 minutes"
+        subtitle="gained over the 60 minutes to each read"
         labelOf={formatObs}
-        unit="/hr"
+        unit="/60 min"
       />
       <MultiSeries x={obsTs} series={botSeries} title="Bot counts" subtitle="across all zones" labelOf={formatObs} />
       <MultiSeries
         x={obsTs}
         series={botDeltaSeries}
-        title="Bot count delta per hour"
-        subtitle="normalized by interval length"
+        title="Bot count delta, rolling 60 minutes"
+        subtitle="change over the 60 minutes to each read"
         labelOf={formatObs}
-        unit="/hr"
+        unit="/60 min"
         signed
       />
     </div>

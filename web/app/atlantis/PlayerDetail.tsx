@@ -95,7 +95,7 @@ function GainsBars({ intervals, hourRates, obsTs, color }: { intervals: Interval
                 fill="var(--text)"
                 className="tabular"
               >
-                {Math.round(hourRates[iv.index] ?? 0)}/hr
+                {Math.round(hourRates[iv.index] ?? 0)}/60 min
               </text>
             ) : null}
           </g>
@@ -107,7 +107,7 @@ function GainsBars({ intervals, hourRates, obsTs, color }: { intervals: Interval
         <>
           {formatObs(obsTs[hovered.prevIndex])} to {formatObs(obsTs[hovered.index])}
           <span style={{ color: "var(--text)", marginLeft: 8 }}>+{compact(hovered.gained)}</span>
-          <span style={{ marginLeft: 8 }}>{compact(hourRates[hovered.index] ?? 0)}/hr over the hour to here</span>
+          <span style={{ marginLeft: 8 }}>{compact(hourRates[hovered.index] ?? 0)} over the 60 minutes to here</span>
         </>
       ) : null}
     </div>
@@ -163,7 +163,7 @@ export default function PlayerDetail({ faction, playerName, month, obsTimestamps
       <div className="display" style={{ fontSize: 11, marginBottom: 4, marginTop: 12 }} title="Launches gained between the first and last observation we hold — see the coverage line for this month's window">Gains per interval</div>
       <GainsBars intervals={intervals} hourRates={hourRates} obsTs={obsTimestamps} color={color} />
       <span className="compact-footnote eyebrow" style={{ color: "var(--text-dim)", marginTop: 4, fontSize: 9 }}>
-        Gains cover observed hours only
+        Gains cover observed time only
       </span>
 
       <BadgeMarkers data={data} obsTimestamps={obsTimestamps} />
@@ -171,7 +171,7 @@ export default function PlayerDetail({ faction, playerName, month, obsTimestamps
       <BattleReports playerName={playerName} month={month} />
 
       <div style={{ color: "var(--text-dim)", fontSize: 11, marginTop: 12 }}>
-        Hourly launch trend, based on observed data. Labels mark the busiest intervals, as launches per hour.
+        Launch trend, based on observed data. Labels mark the busiest intervals, as launches over the rolling 60 minutes.
       </div>
     </div>
   );

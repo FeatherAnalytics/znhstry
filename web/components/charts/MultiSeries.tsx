@@ -53,6 +53,15 @@ export function linePath(
   return { d, dots };
 }
 
+/** Each 00:00 UTC strictly inside a span of epoch seconds. */
+export function utcMidnights(from: number, to: number): number[] {
+  const midnights: number[] = [];
+  for (let t = (Math.floor(from / 86400) + 1) * 86400; t < to; t += 86400) midnights.push(t);
+  return midnights;
+}
+
+export const MIDNIGHT_LINE = { stroke: "var(--text-dim)", strokeWidth: 1, opacity: 0.3 } as const;
+
 const compact = (n: number): string =>
   n < 0
     ? `-${compact(-n)}`
@@ -161,6 +170,11 @@ export function MultiSeries(props: Props) {
             </text>
           </g>
         ))}
+
+        {n ? utcMidnights(xMin, xMin + xSpan).map((t) => {
+          const mx = PAD.left + ((t - xMin) / xSpan) * plotWidth;
+          return <line key={t} x1={mx} x2={mx} y1={PAD.top} y2={PAD.top + plotHeight} {...MIDNIGHT_LINE} />;
+        }) : null}
 
         {paths.map(({ d, dots }, i) => (
           <g key={series[i].label}>

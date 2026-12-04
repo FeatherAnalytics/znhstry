@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { MultiSeries } from "@/components/charts/MultiSeries";
+import { MultiSeries, utcMidnights, MIDNIGHT_LINE } from "@/components/charts/MultiSeries";
 import { useChartPointer } from "@/components/charts/useChartPointer";
 import {
   deriveIntervals,
@@ -71,6 +71,10 @@ function GainsBars({ intervals, hourRates, obsTs, color }: { intervals: Interval
   return (
     <>
     <svg {...pointer} viewBox={`0 0 ${WIDTH} ${BAR_HEIGHT}`} style={{ width: "100%", height: "auto" }} role="img" aria-label="Gains per interval">
+      {utcMidnights(xMin, xMin + xSpan).map((t) => {
+        const mx = PAD.left + ((t - xMin) / xSpan) * plotW;
+        return <line key={t} x1={mx} x2={mx} y1={PAD.top} y2={PAD.top + plotH} {...MIDNIGHT_LINE} />;
+      })}
       {intervals.map((iv) => {
         const x1 = px(iv.prevIndex);
         const x2 = px(iv.index);

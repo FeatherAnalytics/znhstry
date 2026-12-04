@@ -11,6 +11,9 @@ import {
   cumulativeGains,
   factionBotTotals,
   rollingHourRates,
+  rollingHourActivePlayers,
+  hourlyActivePlayers,
+  utcHours,
   compact,
   FACTION_ORDER,
   type MonthPayload,
@@ -148,6 +151,26 @@ function FactionCharts({ month, tournament }: { month: MonthPayload; tournament:
     values: rollingHourRates(s.values, obsTs),
   }));
 
+  const hours = utcHours(obsTs);
+  const activeHourlySeries: Series[] =
+    FACTION_ORDER.filter((f) => month.factions[f]).map((f) => ({
+      label: f,
+      color: factionHex(f),
+      values: hourlyActivePlayers(month.players[f] ?? {}, obsTs, hours),
+    }));
+
+  const activeShareSeries: Series[] =
+    FACTION_ORDER.filter((f) => month.factions[f]).map((f) => {
+      const onBoard = month.factions[f].players_on_board;
+      return {
+        label: f,
+        color: factionHex(f),
+        values: rollingHourActivePlayers(month.players[f] ?? {}, obsTs).map((active, i) =>
+          active !== null && onBoard[i] ? (active / onBoard[i]!) * 100 : null,
+        ),
+      };
+    });
+
   return (
     <div className="chart-pairs" style={section}>
       <MultiSeries x={obsTs} series={launchesSeries} title="Faction launches" subtitle="running total" labelOf={formatObs} />
@@ -168,6 +191,21 @@ function FactionCharts({ month, tournament }: { month: MonthPayload; tournament:
         labelOf={formatObs}
         unit="/60 min"
         signed
+      />
+      <MultiSeries
+        x={hours}
+        series={activeHourlySeries}
+        title="Players launching, by hour"
+        subtitle="players whose launch count rose in each UTC hour, each counted once"
+        labelOf={formatObs}
+      />
+      <MultiSeries
+        x={obsTs}
+        series={activeShareSeries}
+        title="Share of the board launching, rolling 60 minutes"
+        subtitle="percent of each faction's board whose launch count rose in the 60 minutes to each read"
+        labelOf={formatObs}
+        unit="%"
       />
     </div>
   );

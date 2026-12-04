@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, type ReactNode } from "react";
-import { linePath } from "@/components/charts/MultiSeries";
+import { linePath, utcMidnights, MIDNIGHT_LINE } from "@/components/charts/MultiSeries";
 import {
   factionColor,
   factionHex,
@@ -71,6 +71,10 @@ function Sparkline({ zoneKey, zone, obsTs, peak }: { zoneKey: string; zone: Zone
         strokeWidth={1}
         vectorEffect="non-scaling-stroke"
       />
+      {n ? utcMidnights(xMin, xMin + xSpan).map((t) => {
+        const mx = SPARK_INSET + ((t - xMin) / xSpan) * (SPARK_WIDTH - 2 * SPARK_INSET);
+        return <line key={t} x1={mx} x2={mx} y1={0} y2={SPARK_HEIGHT} {...MIDNIGHT_LINE} vectorEffect="non-scaling-stroke" />;
+      }) : null}
       {FACTION_ORDER.map((faction) => {
         const { d, dots } = linePath(botsOf(zone, faction), px, py);
         const points = dots.map((p) => `M${p.x.toFixed(1)} ${p.y.toFixed(1)}h0`).join("");

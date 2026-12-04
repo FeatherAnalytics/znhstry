@@ -219,6 +219,61 @@ export function rollingHourRates(values: (number | null)[], obsTs: number[]): (n
   return result;
 }
 
+/** Players whose launch count rose in the 60 minutes ending at each observation, each counted once. */
+export function rollingHourActivePlayers(players: Record<string, PlayerData>, obsTs: number[]): (number | null)[] {
+  const n = obsTs.length;
+  const windowFrom = new Array<number>(n).fill(0);
+  let base = 0;
+  for (let i = 1; i < n; i++) {
+    const windowStart = obsTs[i] - ROLLING_WINDOW_S + ROLLING_SLACK_S;
+    while (base + 1 < i && obsTs[base + 1] <= windowStart) base++;
+    windowFrom[i] = base;
+  }
+  const counts = new Array<number>(n).fill(0);
+  for (const p of Object.values(players)) {
+    let previous: number | null = null;
+    let lastGainAt = -1;
+    for (let i = 0; i < n; i++) {
+      const v = p.launches[i];
+      if (v != null) {
+        if (previous !== null && v > previous) lastGainAt = i;
+        previous = v;
+      }
+      if (lastGainAt > windowFrom[i]) counts[i]++;
+    }
+  }
+  return counts.map((c, i) => (i === 0 ? null : c));
+}
+
+/** The start of each UTC hour the observations span, in epoch seconds. */
+export function utcHours(obsTs: number[]): number[] {
+  if (!obsTs.length) return [];
+  const first = Math.floor(obsTs[0] / 3600);
+  const last = Math.floor(obsTs[obsTs.length - 1] / 3600);
+  return Array.from({ length: last - first + 1 }, (_, h) => (first + h) * 3600);
+}
+
+/** Players whose launch count rose in each of `hours`, each counted once per hour. */
+export function hourlyActivePlayers(players: Record<string, PlayerData>, obsTs: number[], hours: number[]): number[] {
+  const counts = new Array<number>(hours.length).fill(0);
+  const firstHour = hours[0] / 3600;
+  for (const p of Object.values(players)) {
+    let previous: number | null = null;
+    let lastCounted = -1;
+    for (let i = 0; i < obsTs.length; i++) {
+      const v = p.launches[i];
+      if (v == null) continue;
+      const hour = Math.floor(obsTs[i] / 3600) - firstHour;
+      if (previous !== null && v > previous && hour !== lastCounted) {
+        counts[hour]++;
+        lastCounted = hour;
+      }
+      previous = v;
+    }
+  }
+  return counts;
+}
+
 const utcDateFmt = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",

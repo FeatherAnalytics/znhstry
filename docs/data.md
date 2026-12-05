@@ -12,7 +12,7 @@ The column reference is in `pipeline/src/znhstry/schema.py` (dtypes) and the CSV
 | `Countries.csv`, `Regions.csv` | lookups | rarely |
 | `portal.qonqr.com` | battle reports, one HTML page per report | ten a day |
 | `portal.qonqr.com/Atlantis` | the monthly tournament leaderboard and zone counts | every 5 minutes, tournament days only |
-| `portal.qonqr.com/Player/Details` | player level, faction, status, current rank, start date (Private) and 35 medal flags; login-only, one page per player | four batches a day (`player-refresh.yml`), 175 per batch, queued by `profiles._targets` |
+| `portal.qonqr.com/Player/Details` | player level, faction, status, current rank, start date (Private) and 45 medal flags; login-only, one page per player | four batches a day (`player-refresh.yml`), 175 per batch, queued by `profiles._targets` |
 | `portal.qonqr.com/Leaderboard/*` | the seven top-level boards' rank, player, faction and value, plus the World page's Total Zones and Uncaptured; login-only | weekly at 00:02 UTC Sunday (`leaderboards.yml`) |
 | `portal.qonqr.com/Leaderboard/Country/*`, `/Region/*` | player names only, a one-time seed (`seed-names`) for the profile queue; never their numbers | once |
 | `portal.qonqr.com/Depot/Exchange` | the day's cube-to-Qredit exchange rate; login-only | nightly, before the warehouse build; skipped without the `QONQR_*` secrets |

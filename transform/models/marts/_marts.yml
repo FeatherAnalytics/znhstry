@@ -359,7 +359,7 @@ models:
         data_tests: [not_null]
 
   - name: fct_player_profile
-    description: "Grain: one row per player per fetch of their login-only portal profile. Snapshots, never overwrites: level, faction, status and rank hold only at `scraped_at`, so faction switches and status changes are the difference between rows. `found` false means every retry hit the portal's error page (a renamed or deleted player, or a fault); those rows carry no profile fields. One boolean column per medal, 35 in all. Join to other player tables on `player_key`, the lowercased name, because spelling case varies across the portal's pages."
+    description: "Grain: one row per player per fetch of their login-only portal profile. Snapshots, never overwrites: level, faction, status and rank hold only at `scraped_at`, so faction switches and status changes are the difference between rows. `found` false means every retry hit the portal's error page (a renamed or deleted player, or a fault); those rows carry no profile fields. One boolean column per medal, 45 in all: a medal is true when the profile page lists it, since the page leaves unearned ones out. Join to other player tables on `player_key`, the lowercased name, because spelling case varies across the portal's pages."
     data_tests:
       - unique:
           column_name: "player_key || '|' || scraped_at"

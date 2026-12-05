@@ -159,6 +159,10 @@ Series in the month payload are positional over `observations` with `null` where
 
 Derived months (source "reports") write one `YYYY-MM.json.br` per month without hourly data: zones as a list ordered by triangle (Central, Legion, Swarm, Faceless) then position then name, and players grouped by attributed faction with `faction_source`, `is_mercenary`, and `qredits_estimate` (null for Unconfirmed). `index.json` carries them in `tournaments_derived` separately from collected entries, with `first_report_date`/`last_report_date` instead of observation timestamps, plus `end_tolerance_days`, `schedule_note`, and `placement_tiebreak`. `all_time` gains `players_derived` and `factions_derived` from non-board months. The tree is cleared and rewritten each run; determinism is verified by the md5 recipe.
 
+### `leaderboards.json.br` — the Leaderboards page
+
+Every weekly collection of the seven top-level boards in one file, positional to stay small: `dates` (collection dates), `players` (`[name, level, status, current_rank, start_date]` from `dim_player`, profile fields null for a player never fetched), `entries[board]` (`[date_index, player_index, rank, value, faction_index]`) and `world_totals` (`[date, total_zones, uncaptured_pct]`). The page derives the standings at any collection, the changes since the board's previous one and each player's history. About 30 KB on the wire per collection; written by `export_all`, so the nightly after the Sunday collection publishes it.
+
 ### `depot.json.br` — the Calculator's exchange rates
 
 One small file: `exchange_rate` is the newest row of `stg_exchange_rates` (`date`, `qredits_per_cube`), the Calculator's default, and `rates_seen` is every distinct rate in the record, ascending, the Calculator's dropdown. `exchange_rate` is null before the first read. Written by `export_all`, so the upload's sweep keeps it.

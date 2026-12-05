@@ -16,6 +16,7 @@ import json
 import logging
 import os
 import shutil
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -26,6 +27,7 @@ import numpy as np
 import polars as pl
 
 from . import boundaries, config, distance
+from .profiles import MEDALS
 
 log = logging.getLogger(__name__)
 
@@ -1452,6 +1454,108 @@ def _export_leaderboards(con: duckdb.DuckDBPyConnection, out: Path) -> int:
     })
 
 
+# A lookup fetches one shard per player; 64 keeps each under ~120 KB on the wire.
+PLAYER_SHARDS = 64
+
+
+def _player_shard(key: str) -> int:
+    return zlib.crc32(key.encode("utf-8")) % PLAYER_SHARDS
+
+
+def _export_players(con: duckdb.DuckDBPyConnection, out: Path) -> int:
+    """Everything the Players page shows about each of the ~19k players we hold a name for.
+
+    `players/index.json.br` feeds the name box: `shards[i]` lists `[name, faction_index]`
+    for every player in shard i, faction_index into LEADERBOARD_FACTIONS or -1 for a player
+    never found. Each `players/<shard>.json.br` maps player_key to the
+    player's detail, self-contained so a shard never depends on the index it was written
+    with: `profile` is `[level, faction, status, current_rank, rank_points,
+    current_rank_achieved_on, start_date, last_checked]`; `medals` has one character per
+    name in the shard's `medals`, 1 earned, 0 not, - not yet collected; `battles` is
+    regular battle reports by month, `[month, reports, launches, kills, lost]`; `maz` is
+    every zone those reports put them in, `[latitude, longitude, reports, zone, zone_id,
+    first_date, last_date]`, most reports first; `atlantis` is the player's rows from
+    `atlantis/players.json.br`, the shape the Atlantis All Time charts read, and `podium`
+    `[top_three, first, second, third]`. Leaderboard standings come from `leaderboards.json.br`.
+    """
+    have = {r[0] for r in con.execute("select column_name from (describe dim_player)").fetchall()}
+    medal_sql = " || ".join(
+        f"case when {c} then '1' when not {c} then '0' else '-' end" if c in have else "'-'"
+        for c in MEDALS.values()
+    )
+    detail: dict[str, dict[str, Any]] = {}
+    index: list[list] = [[] for _ in range(PLAYER_SHARDS)]
+    for key, name, *profile, medals in con.execute(f"""
+        with names as (
+            select player_key, arg_max(player_name, scraped_at) as player_name
+            from fct_player_profile
+            group by player_key
+        )
+        select
+            p.player_key,
+            coalesce(p.display_name, n.player_name),
+            p.level, p.faction, p.status, p.current_rank, p.rank_points,
+            strftime(p.current_rank_achieved_on, '%Y-%m-%d'),
+            strftime(p.start_date, '%Y-%m-%d'),
+            strftime(p.last_checked_at, '%Y-%m-%d'),
+            if(p.scraped_at is null, null, {medal_sql})
+        from dim_player p
+        join names n using (player_key)
+        order by p.player_key
+    """).fetchall():
+        faction = profile[1]
+        index[_player_shard(key)].append(
+            [name, LEADERBOARD_FACTIONS.index(faction) if faction in LEADERBOARD_FACTIONS else -1]
+        )
+        detail[key] = {"name": name, "profile": profile, "medals": medals}
+
+    def attach(field: str, key: str, row: list) -> None:
+        if key in detail:
+            detail[key].setdefault(field, []).append(row)
+
+    for key, *row in con.execute("""
+        select player_key, strftime(battle_date, '%Y-%m'), count(*)::int,
+               coalesce(sum(launches), 0)::bigint, coalesce(sum(bots_killed), 0)::bigint,
+               coalesce(sum(bots_lost), 0)::bigint
+        from fct_battle_player
+        where not is_tournament
+        group by all
+        order by 1, 2
+    """).fetchall():
+        attach("battles", key, row)
+    for key, *row in con.execute("""
+        select b.player_key, round(z.latitude, 4), round(z.longitude, 4), count(*)::int,
+               any_value(b.zone_name), b.zone_id,
+               strftime(min(b.battle_date), '%Y-%m-%d'), strftime(max(b.battle_date), '%Y-%m-%d')
+        from fct_battle_player b
+        join dim_zone z using (zone_id)
+        where not b.is_tournament
+        group by b.player_key, b.zone_id, z.latitude, z.longitude
+        order by b.player_key, 4 desc, b.zone_id
+    """).fetchall():
+        attach("maz", key, row)
+    for name, rows in _build_players_payload(con).items():
+        for row in rows:
+            attach("atlantis", name.lower(), row)
+    for key, *podium in con.execute(
+        "select lower(player_name), top_three, first_place, second_place, third_place "
+        "from dim_atlantis_player"
+    ).fetchall():
+        if key in detail:
+            detail[key]["podium"] = podium
+
+    tree = out / "players"
+    tree.mkdir(parents=True, exist_ok=True)
+    shards: list[dict[str, Any]] = [{} for _ in range(PLAYER_SHARDS)]
+    for key, entry in detail.items():
+        shards[_player_shard(key)][key] = entry
+    size = _write_json(tree / "index.json.br", {"factions": LEADERBOARD_FACTIONS, "shards": index})
+    for i, players in enumerate(shards):
+        size += _write_json(tree / f"{i}.json.br", {"medals": list(MEDALS), "players": players})
+    log.info("players: %s players in %s shards, %s KB", len(detail), PLAYER_SHARDS, size // 1024)
+    return size
+
+
 def _export_atlantis(con: duckdb.DuckDBPyConnection, out: Path) -> dict[str, Any]:
     tree = out / "atlantis"
     tree.mkdir(parents=True, exist_ok=True)
@@ -2469,6 +2573,7 @@ def export_all(scope_name: str | None = None, out: Path | None = None) -> None:
         atlantis = _export_atlantis(con, out)
         _export_depot(con, out)
         _export_leaderboards(con, out)
+        _export_players(con, out)
 
         span = con.execute(
             "select min(activity_date), max(activity_date) from zone_events e "

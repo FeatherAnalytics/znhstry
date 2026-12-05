@@ -13,7 +13,8 @@ The column reference is in `pipeline/src/znhstry/schema.py` (dtypes) and the CSV
 | `portal.qonqr.com` | battle reports, one HTML page per report | ten a day |
 | `portal.qonqr.com/Atlantis` | the monthly tournament leaderboard and zone counts | every 5 minutes, tournament days only |
 | `portal.qonqr.com/Player/Details` | player level, faction, status, current rank, start date (Private) and 35 medal flags; login-only, one page per player | four batches a day (`player-refresh.yml`), 175 per batch, queued by `profiles._targets` |
-| `portal.qonqr.com/Leaderboard/*` | player names only from the seven boards, every country and every region page, a one-time seed (`seed-names`) that writes each new name into the profile table as a placeholder for the queue; the numbers sit behind decoy columns and are not collected | once |
+| `portal.qonqr.com/Leaderboard/*` | the seven top-level boards' rank, player, faction and value, plus the World page's Total Zones and Uncaptured; login-only | weekly at 00:02 UTC Sunday (`leaderboards.yml`) |
+| `portal.qonqr.com/Leaderboard/Country/*`, `/Region/*` | player names only, a one-time seed (`seed-names`) for the profile queue; never their numbers | once |
 | `portal.qonqr.com/Depot/Exchange` | the day's cube-to-Qredit exchange rate; login-only | nightly, before the warehouse build; skipped without the `QONQR_*` secrets |
 | `neon-ninja/QONQR_zonedata` | `exchange_rates.csv`, backfills for dates we did not read ourselves (2023-10-16 onward); only missing dates are added, and it has agreed with every date we read | by hand, when the nightly has missed days |
 | `web.archive.org` | cached copies of the Atlantis page | one-off, 31 snapshots 2019-07 to 2026-06 |
@@ -341,6 +342,14 @@ around 2026-08-25, so they now join `dim_zone` normally and the gap has narrowed
 The remaining gap is immaterial for a visualization. It is documented rather than tested
 against a threshold, because thresholds on upstream drift are brittle.
 
+
+## Leaderboards
+
+**The seven top-level boards are collected once a week, at the end of the QONQR week.** World, Bot Kills, Captures, Zone Leads, Harvest, Recruit and Ordnance: 50 players on World, 500 on the others (Recruit runs longer, because ties share a rank). `world` is the player's bots deployed right now and `zone_leads` the zones they lead right now, so both can fall; the other five are lifetime counters. The country and region leaderboards are never read for their numbers.
+
+**Every row hides ten numbers and shows one.** The other nine are decoys computed from the real value: offset copies (`v + c`), exact copies, integer multiples (`k·v`, including 32-bit overflow, which is where negative numbers come from), rounded fractions (`v·p`), one mirrored (`C − v`) and noise. An inline script picks which column to show, differently on every load. `leaderboards.py` finds the real column two independent ways, both without running JavaScript: from the script's fixed template (`selector_index`), and from the decoys alone (`structural_values`: the real value and its offset copies differ by constants, and the multiplied decoys fit only the real one). A board is stored only when both agree on every row; otherwise it is skipped and the run fails red. Ranking order alone cannot do it, because five to eight of the ten columns are rank-ordered.
+
+**`date` is the collection's UTC date and `most_recent` marks each board's latest collection.** It is per board, so a board skipped one week keeps its previous collection as its latest. The full working, including what the owner confirmed against the page, is in `thoughts/shared/leaderboard-numbers-design.md`.
 
 ## Player profiles
 

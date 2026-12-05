@@ -129,6 +129,7 @@ LIVE_MARTS = {
         "fct_atlantis_faction_hourly",
     ),
     "players": ("fct_player_profile", "dim_player"),
+    "leaderboards": ("fct_leaderboard_entry", "fct_world_totals"),
 }
 LIVE_ENTRIES = "_entries.json"
 

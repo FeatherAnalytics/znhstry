@@ -74,10 +74,11 @@ ARCHIVE = "no-store"
 # a pull-request runner - learns what to fetch and how to check it arrived whole.
 MANIFEST_KEY = ARCHIVE_PREFIX + "_manifest.json"
 
-# Each written only by its own job: the Atlantis job and the player-refresh batches.
+# Each written only by its own job: the Atlantis job, the player-refresh batches and the
+# weekly leaderboards.
 # Any other checkout holds a stale copy, so a full archive neither uploads nor sweeps these
 # subtrees; only a run scoped to one may write it.
-OWNED_PREFIXES = ("atlantis/", "players/")
+OWNED_PREFIXES = ("atlantis/", "players/", "leaderboards/")
 
 # The marts as Parquet, written by `upload_marts` and, for the live tables,
 # `upload_live_marts`. Fenced from the export's sweep

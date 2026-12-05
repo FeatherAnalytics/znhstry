@@ -92,6 +92,9 @@ TABLES = (
     # Leads with the player: "where did this player launch" is its question. A zone or
     # date filter reads more of the file.
     Table("fct_battle_player", ("player_key", "battle_report_number")),
+    # Leads with the board, then the date, so a filter on either prunes; player_key closes the key.
+    Table("fct_leaderboard_entry", ("board", "date", "player_key")),
+    Table("fct_world_totals", ("date",)),
 )
 
 # Rows per row group. ~100 groups over the 9.9M-row event table: small enough that a

@@ -37,7 +37,7 @@ from urllib.parse import unquote, urlsplit
 import duckdb
 import httpx
 import polars as pl
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 
 from . import config
 
@@ -99,6 +99,16 @@ MEDALS = {
     "1st in Atlantis": "first_in_atlantis",
     "2nd in Atlantis": "second_in_atlantis",
     "3rd in Atlantis": "third_in_atlantis",
+    "Turing's Birthday": "turings_birthday",
+    "Skynet Anniversary": "skynet_anniversary",
+    "HAL's Birthday": "hals_birthday",
+    "Ypres Peace": "ypres_peace",
+    "Spy": "spy",
+    "Double Agent": "double_agent",
+    "Rogue Agent": "rogue_agent",
+    "Renegade": "renegade",
+    "Loyalist": "loyalist",
+    "Patriot": "patriot",
 }
 
 SCHEMA = {
@@ -216,24 +226,27 @@ def _parse_card(soup: BeautifulSoup, name: str) -> dict:
     level_at = next(i for i, text in enumerate(headings) if text.startswith("Level "))
     status_line = card.find("div")
     status = status_line.find(string=True, recursive=False).strip() if status_line else SELF_STATUS
-    medal_heading = next(
-        h for h in soup.find_all("h1") if h.get_text(strip=True).startswith("Medals")
-    )
     return {
         "display_name": card.find("h2").get_text(strip=True),
         "level": _int(headings[level_at]),
         "faction": headings[level_at + 1],
         "status": status,
-        "rank_points": _int(medal_heading.find("small").get_text()),
+        "rank_points": _int(_medal_heading(soup).find("small").get_text()),
     }
+
+
+def _medal_heading(soup: BeautifulSoup) -> Tag:
+    return next(h for h in soup.find_all("h1") if h.get_text(strip=True).startswith("Medals"))
 
 
 def _parse_medals(soup: BeautifulSoup, name: str) -> dict[str, bool]:
-    # The heading's own text: the own-account view also puts the points inside the h3.
-    earned = {
-        item.find("h3").find(string=True, recursive=False).strip()
-        for item in soup.select("li.list-group-item.blue")
-    }
+    """A medal is earned when it is on the page at all; the page leaves unearned ones out.
+
+    Read from each medal's icon rather than its container: the page draws the first 35 as
+    list items and the event and defection medals as panels, and a selector for one kind
+    silently drops the other.
+    """
+    earned = {img["alt"].strip() for img in _medal_heading(soup).parent.find_all("img")}
     unknown = earned - MEDALS.keys()
     if unknown:
         raise ValueError(f"{name}: medals not in MEDALS: {sorted(unknown)}")
@@ -318,11 +331,11 @@ def _targets(now: datetime, limit: int, new_only: bool = False) -> list[str]:
                 lower(player_name) as k,
                 scraped_at,
                 status,
-                lag(status) over by_player as prev_status,
-                count(*) over by_player
-                    - row_number() over by_player + 1 as nth
+                lag(status) over (partition by lower(player_name) order by scraped_at)
+                    as prev_status,
+                row_number() over (partition by lower(player_name) order by scraped_at desc)
+                    as nth
             from '{PATH.as_posix()}'
-            window by_player as (partition by lower(player_name) order by scraped_at)
         ),
         latest as (select * from fetches where nth = 1),
         ranked as (

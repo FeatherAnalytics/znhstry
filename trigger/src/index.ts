@@ -67,6 +67,11 @@ async function atlantisIsDue(origin: string, now: number): Promise<boolean> {
   return Number.isNaN(due) || now >= due;
 }
 
+// The QONQR week ends at 00:00 UTC Sunday, so the weekly leaderboard collection starts on the Atlantis cron's first tick after it.
+function isLeaderboardTick(at: Date): boolean {
+  return at.getUTCDay() === 0 && at.getUTCHours() === 0 && at.getUTCMinutes() === 2;
+}
+
 function isPlayerRefreshTick(at: Date): boolean {
   return at.getUTCMinutes() === PLAYER_REFRESH_MINUTE && PLAYER_REFRESH_HOURS.has(at.getUTCHours());
 }
@@ -85,7 +90,9 @@ export default {
         console.error(error);
         failures.push(String(error));
       }
-      if (isPlayerRefreshTick(new Date(event.scheduledTime))) workflows.push("player-refresh.yml");
+      const at = new Date(event.scheduledTime);
+      if (isPlayerRefreshTick(at)) workflows.push("player-refresh.yml");
+      if (isLeaderboardTick(at)) workflows.push("leaderboards.yml");
     } else {
       throw new Error(`no workflow for cron "${event.cron}"`);
     }

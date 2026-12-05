@@ -158,3 +158,27 @@ models:
         data_tests: [unique, not_null]
       - name: qredits_per_cube
         data_tests: [not_null]
+
+  - name: stg_leaderboard_entries
+    description: "Grain: one row per player per board per weekly collection. Adds `player_key`, the lowercased name."
+    data_tests:
+      - unique:
+          column_name: "board || '|' || date || '|' || player_key"
+    columns:
+      - name: board
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['world', 'bot_kills', 'captures', 'zone_leads', 'harvest', 'recruit', 'ordnance']
+      - name: value
+        data_tests: [not_null]
+      - name: rank
+        data_tests: [not_null]
+
+  - name: stg_world_totals
+    description: "Grain: one row per weekly collection."
+    columns:
+      - name: date
+        data_tests: [unique, not_null]
+

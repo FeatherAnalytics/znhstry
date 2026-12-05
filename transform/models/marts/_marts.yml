@@ -395,3 +395,20 @@ models:
       - name: zone_id
         description: Negative for Atlantis tournament zones, which exist only for their month.
         data_tests: [not_null]
+
+  - name: fct_leaderboard_entry
+    description: "Grain: one row per player per board per weekly collection of the portal's seven top-level leaderboards. `world` is the player's total bots deployed right now and `zone_leads` the zones they lead right now, so both can fall; `bot_kills`, `captures`, `harvest`, `recruit` and `ordnance` are lifetime counters. Each board lists the top 500 (World the top 50; Recruit runs longer because ties share a rank). Collected at the end of the QONQR week, 00:00 UTC Sunday; `date` is that collection's UTC date. `most_recent` is true on each board's latest collection. Join to `dim_player` on `player_key`."
+    columns:
+      - name: player_key
+        description: Lowercased player name; the join key to every other player table.
+        data_tests: [not_null]
+      - name: most_recent
+        description: True on the board's latest collection, so `where most_recent` gives the current standings.
+        data_tests: [not_null]
+
+  - name: fct_world_totals
+    description: "Grain: one row per weekly collection: Total Zones and the Uncaptured share as the World leaderboard page states them, a cross-check against the zone counts from the daily data. `most_recent` is true on the latest collection."
+    columns:
+      - name: date
+        data_tests: [unique, not_null]
+

@@ -259,6 +259,8 @@ back 31 days and the record starts in 2012. R2 holds the only other copy, under 
 | `lookups/`, `boundaries/` | | 251 countries, 3,799 regions |
 | `players/profiles.parquet` | one file, one row per player per profile fetch, plus name-only placeholders the queue has not fetched yet | grows each run |
 | `depot/exchange_rates.parquet` | one file, one row per UTC date | one per day |
+| `leaderboards/entries.parquet` | one file, one row per player per board per weekly collection | ~3,200 a week |
+| `leaderboards/world.parquet` | one file, one row per weekly collection | one a week |
 
 - **Year partitions, because an append should rewrite one file.** The old 88-shard layout
   sized API responses; there is no API to size for. DuckDB prunes on the directory name.
@@ -364,10 +366,14 @@ select * from read_parquet('https://data.znhstry.com/marts/fct_atlantis_zone_pla
 | `fct_player_profile` | `player_key, scraped_at` |
 | `dim_player` | `player_key` |
 | `fct_battle_player` | `player_key, battle_report_number` |
+| `fct_leaderboard_entry` | `board, date, player_key` |
+| `fct_world_totals` | `date` |
 
 Row counts and byte sizes are in `marts/_meta.json`, which names every table with its path, row count, bytes, sort key and columns, plus `newest_event_date`. Written last, so a reader that finds it finds every file it names.
 
 **Five marts also publish every five minutes during a tournament.** `stg_atlantis_zones`, `stg_atlantis_leaderboard`, `fct_atlantis_zone_interval`, `fct_atlantis_player_interval` and `fct_atlantis_faction_hourly` are built from the five-minute snapshots, so a nightly-only publish left them up to a day behind the raw layer. `marts --only atlantis` writes them to `dist/marts-atlantis/`, and `upload --marts --only atlantis` sends the changed ones, about 450 kB in total. The rest of the nightly's rules hold: total-order check, ETag skip, files before manifest.
+
+**The leaderboard marts publish weekly.** `fct_leaderboard_entry` and `fct_world_totals` are the `leaderboards` set of `LIVE_MARTS`, published by `leaderboards.yml` through the same scoped path. A scoped publish refuses to patch a manifest that does not already name its tables, so a new set first appears through the nightly's full publish.
 
 **The player marts also publish four times a day.** `fct_player_profile` and `dim_player` are the `players` set of `LIVE_MARTS`: each player-refresh batch runs `marts --only players` (to `dist/marts-players/`) and `upload --marts --only players`, the same scoped path as the Atlantis five.
 

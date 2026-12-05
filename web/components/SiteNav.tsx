@@ -7,6 +7,7 @@ const PAGES = [
   { href: "/", label: "Map" },
   { href: "/atlantis/", label: "Atlantis" },
   { href: "/leaderboards/", label: "Leaderboards" },
+  { href: "/players/", label: "Players" },
   { href: "/calculator/", label: "Calculator" },
   { href: "/query/", label: "Query" },
 ];

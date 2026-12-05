@@ -120,6 +120,7 @@ uvx --from "git+https://github.com/FeatherAnalytics/znhstry#subdirectory=mcp" zn
 | `/` | the map — every zone, every date |
 | `/atlantis` | Atlantis tournament dashboard, history and all-time standings |
 | `/leaderboards` | The seven top-level leaderboards by weekly collection, changes since the last, and each player's history |
+| `/players` | Any player's profile, badges, leaderboard standings, battle report and Atlantis record, and a side-by-side comparison of two |
 | `/calculator` | Cubes and Qredits needed for a number of launches of one formation |
 | `/query` | SQL console over the published marts (DuckDB-WASM in the browser) |
 

@@ -479,6 +479,20 @@ that ingest does not unpack. See `thoughts/future-features.md`.
 
 **Changes compare a board with its own previous collection,** not with the previous date overall, so a board skipped one week still compares against its last good collection.
 
+## The Players page
+
+`/players` looks up one player by name and, optionally, a second to compare. The name boxes suggest from all ~19.4k players we hold a name for, names starting with the typed text first. For each player: profile (status, start date, level, faction, rank, rank points) beside all 45 medals on a wide screen, rank and value on the seven leaderboards, regular battle report totals (Atlantis excluded) with a map of every zone a report put them in, and Atlantis totals with the All Time tab's own player charts. Two players render as two columns of every table and two series on every chart.
+
+**Names wear their faction's color; charts wear identity colors.** A name is colored by the player's current faction, or gold for a Mercenary. Chart lines, map dots and the swatch beside each name use blue and orange, which no faction, placement or MAZ color uses, because two players can share a faction and still need telling apart.
+
+**Compared Atlantis charts share their axes.** Side by side, both players' charts span the same months and the same maximum on every chart, so equal heights mean equal values; `sharedScale` in `AllTime.tsx` builds it, and the Atlantis tab, which passes no scale, keeps per-player axes.
+
+**The MAZ map is one map for both players.** A dot is a zone in the player's identity color, or white where both players appear. Every dot is the same size, since sizing by appearances buried the zones around a busy one; brightness carries appearances instead, scaled to each player's own busiest zone. Clicking a dot shows the zone name and ID, and for each player their appearances and first and last appearance dates. Both names live in the URL (`?player=…&vs=…`).
+
+**Mercenary is a medal fact, not an attribution one.** The badge shows when a player's profile lists all three defection medals (Spy, Double Agent, Rogue Agent). Atlantis's `is_mercenary` asks a different question, whether one month's evidence shows two factions, and is not used here. Medals not yet collected for a player show faded and never count toward the badge.
+
+Data comes from `players/index.json.br` on load, one `players/<shard>.json.br` per selected player, and `leaderboards.json.br`.
+
 ## The Calculator
 
 `/calculator` answers one question: what a number of launches of one formation costs. Formation and launches give bots and energy, hence Nanobot Refreshes (1 Cube = 5,000 bots) and Energy Recharges (1 Cube = 4 × 100 energy). A formation that consumes ordnance adds its Qredit cost; Qredits the player already has are spent first and the shortfall is converted to Cubes at the chosen rate. The page shows one total in Cubes, the breakdown, and total Qredits and Cubes used.

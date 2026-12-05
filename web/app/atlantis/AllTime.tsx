@@ -210,13 +210,13 @@ function yearGap(m: string): number { return m.endsWith("-01") ? 4 : 0; }
 
 interface FactionMonthVal { month: string; total: number; byFaction: Record<string, number> }
 
-function FactionBarChart(props: { data: FactionMonthVal[]; label: string; allMonths: string[]; podium: Map<string, number> }) {
+function FactionBarChart(props: { data: FactionMonthVal[]; label: string; allMonths: string[]; podium: Map<string, number>; max?: number }) {
   const months = props.allMonths;
   const bar = useBarHover(months.length);
 
   if (props.data.length === 0) return null;
   const valMap = new Map(props.data.map(d => [d.month, d]));
-  const maxV = Math.max(...props.data.map(d => d.total), 1);
+  const maxV = props.max ?? Math.max(...props.data.map(d => d.total), 1);
   const medianV = median(props.data.map(d => d.total));
   const h = 240;
   const maxBarW = 20;
@@ -282,7 +282,7 @@ function FactionBarChart(props: { data: FactionMonthVal[]; label: string; allMon
 }
 
 
-function CumulativeLine({ data, label, allMonths }: { data: MonthVal[]; label: string; allMonths?: string[] }) {
+function CumulativeLine({ data, label, allMonths, max }: { data: MonthVal[]; label: string; allMonths?: string[]; max?: number }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const w = useWidth(containerRef);
   const months = allMonths ?? data.map(d => d.month);
@@ -293,10 +293,13 @@ function CumulativeLine({ data, label, allMonths }: { data: MonthVal[]; label: s
   const valMap = new Map(data.map(d => [d.month, d.value]));
   let cumMax = 0;
   const cumVals = months.map(m => { cumMax += valMap.get(m) ?? 0; return cumMax; });
+  const top = max ?? cumMax;
+  const yOf = (v: number) => 4 + ph - (v / top) * ph;
   const h = 240;
   const ph = h - 18;
-  const pts = cumVals.flatMap((v, i) => (v > 0 ? [`${i * step},${4 + ph - (v / cumMax) * ph}`] : [])).join(" ");
-  const halfY = 4 + ph - (0.5 * ph);
+  const pts = cumVals.flatMap((v, i) => (v > 0 ? [`${i * step},${yOf(v)}`] : [])).join(" ");
+  // The player's own halfway point, even on an axis shared with another player.
+  const halfY = yOf(cumMax / 2);
 
   return (
     <div style={{ flex: 1, minWidth: 0 }} ref={containerRef}>
@@ -304,6 +307,8 @@ function CumulativeLine({ data, label, allMonths }: { data: MonthVal[]; label: s
       <div style={{ position: "relative" }}>
         <svg width={w} height={h} style={{ display: "block" }} {...handlers}>
           <line x1={0} x2={w} y1={halfY} y2={halfY} stroke="var(--hairline)" strokeWidth={1} strokeDasharray="3,3" />
+          {/* Below a shared axis's top, the player's own total is no longer the top label, so it gets a line. */}
+          {cumMax < top ? <line x1={0} x2={w} y1={yOf(cumMax)} y2={yOf(cumMax)} stroke="var(--hairline)" strokeWidth={1} strokeDasharray="3,3" /> : null}
           <polyline points={pts} fill="none" stroke="var(--text)" strokeWidth={1.5} opacity={0.8} />
           {(() => {
             const halfTarget = cumMax / 2;
@@ -312,8 +317,8 @@ function CumulativeLine({ data, label, allMonths }: { data: MonthVal[]; label: s
                 const cx = i * step;
                 return (
                   <g>
-                    <line x1={cx} x2={cx} y1={halfY} y2={4 + ph} stroke="var(--text)" strokeWidth={0.5} opacity={0.4} />
-                    <circle cx={cx} cy={halfY} r={2.5} fill="var(--text)" opacity={0.8} />
+                    <line x1={cx} x2={cx} y1={yOf(halfTarget)} y2={4 + ph} stroke="var(--text)" strokeWidth={0.5} opacity={0.4} />
+                    <circle cx={cx} cy={yOf(halfTarget)} r={2.5} fill="var(--text)" opacity={0.8} />
                   </g>
                 );
               }
@@ -323,12 +328,16 @@ function CumulativeLine({ data, label, allMonths }: { data: MonthVal[]; label: s
           {hover ? (
             <>
               <line x1={hover.x} x2={hover.x} y1={0} y2={h} stroke="var(--text-dim)" strokeWidth={1} opacity={0.3} />
-              <circle cx={hover.x} cy={4 + ph - (cumVals[hover.index] / cumMax) * ph} r={3} fill="var(--text)" />
+              <circle cx={hover.x} cy={yOf(cumVals[hover.index])} r={3} fill="var(--text)" />
             </>
           ) : null}
         </svg>
-        <span className="tabular" style={{ position: "absolute", left: 0, top: 0, fontSize: 8, color: "var(--text-dim)" }}>{compact(cumMax)}</span>
+        <span className="tabular" style={{ position: "absolute", left: 0, top: 0, fontSize: 8, color: "var(--text-dim)" }}>{compact(top)}</span>
         <span className="tabular" style={{ position: "absolute", left: 0, top: `${(halfY / h) * 100}%`, fontSize: 7, color: "var(--text-dim)" }}>{compact(cumMax / 2)}</span>
+        {cumMax < top ? (
+          // Above its line, as the median's label is; the halfway label hangs below its own, so close totals never collide.
+          <span className="tabular" style={{ position: "absolute", left: 0, top: yOf(cumMax) - 10, fontSize: 7, color: "var(--text-dim)", background: "var(--ink)", padding: "0 4px", borderRadius: 2 }}>total {compact(cumMax)}</span>
+        ) : null}
       </div>
       <YearLabels months={months} />
       <div style={{ fontSize: 10, color: "var(--text-dim)", marginTop: 2, minHeight: 16 }}>{hover ? <><span style={{ fontWeight: 600 }}>{months[hover.index]}</span>: {cumVals[hover.index].toLocaleString("en-US")}</> : null}</div>
@@ -336,7 +345,9 @@ function CumulativeLine({ data, label, allMonths }: { data: MonthVal[]; label: s
   );
 }
 
-function PlayerInfoRow({ data, player }: { data: PlayerMonthRow[]; player: AllTimePlayer | undefined }) {
+export type Podium = Pick<AllTimePlayer, "top_three" | "first_place" | "second_place" | "third_place">;
+
+export function PlayerInfoRow({ data, player, scale }: { data: PlayerMonthRow[]; player: Podium | undefined; scale?: ChartScale }) {
   const yearCounts = useMemo(() => {
     const months = new Set(data.map(r => r[0]));
     const yrs: Record<string, number> = {};
@@ -346,21 +357,22 @@ function PlayerInfoRow({ data, player }: { data: PlayerMonthRow[]; player: AllTi
   return (
     <div style={{ display: "flex", gap: 16, alignItems: "flex-start", marginBottom: 12, flexWrap: "wrap" }}>
       <FactionBreakdown data={data} />
-      {player ? <PlacementBars player={player} /> : null}
-      <YearBars data={yearCounts} />
+      {player ? <PlacementBars player={player} max={scale?.podium} /> : null}
+      <YearBars data={yearCounts} max={scale?.perYear} />
     </div>
   );
 }
 
-function PlacementBars({ player }: { player: AllTimePlayer }) {
-  if (player.top_three === 0) return null;
+function PlacementBars({ player, max }: { player: Podium; max?: number }) {
+  // Beside another player's podium, an empty one is the comparison, so it still draws.
+  if (player.top_three === 0 && max === undefined) return null;
   const places = [
     { label: "1st", count: player.first_place, color: placeColor(1) },
     { label: "2nd", count: player.second_place, color: placeColor(2) },
     { label: "3rd", count: player.third_place, color: placeColor(3) },
   ];
   const unordered = player.top_three - places.reduce((s, p) => s + p.count, 0);
-  const maxC = Math.max(...places.map(p => p.count), 1);
+  const maxC = max ?? Math.max(...places.map(p => p.count), 1);
   const h = 160;
   return (
     <div style={{ flex: "0 0 auto" }}>
@@ -381,14 +393,14 @@ function PlacementBars({ player }: { player: AllTimePlayer }) {
   );
 }
 
-function YearBars({ data }: { data: { year: string; count: number }[] }) {
+function YearBars({ data, max }: { data: { year: string; count: number }[]; max?: number }) {
   const currentYear = new Date().getUTCFullYear();
   const allYears: string[] = [];
   for (let y = 2014; y <= currentYear; y++) allYears.push(String(y));
   const bar = useBarHover(allYears.length);
   if (data.length === 0) return null;
   const countMap = new Map(data.map(d => [d.year, d.count]));
-  const maxC = Math.max(...data.map(d => d.count), 1);
+  const maxC = max ?? Math.max(...data.map(d => d.count), 1);
   const h = 160;
   return (
     <div style={{ flex: "1 1 320px", minWidth: 320 }}>
@@ -427,14 +439,45 @@ function buildFactionMonthData(rows: PlayerMonthRow[], field: 2 | 3): FactionMon
   });
 }
 
-function PlayerCharts({ rows }: { rows: PlayerMonthRow[] }) {
+/** Axes shared across players compared side by side, so equal heights mean equal values. */
+export interface ChartScale {
+  months: string[];
+  launches: number;
+  kills: number;
+  cumLaunches: number;
+  cumKills: number;
+  perYear: number;
+  podium: number;
+}
+
+export function sharedScale(players: { rows: PlayerMonthRow[]; podium?: Podium }[]): ChartScale {
+  const months = [...new Set(players.flatMap((p) => p.rows.map((r) => r[0])))].sort();
+  const monthly = (field: 2 | 3) => players.flatMap((p) => buildFactionMonthData(p.rows, field).map((d) => d.total));
+  const total = (field: 2 | 3) => Math.max(1, ...players.map((p) => p.rows.reduce((s, r) => s + r[field], 0)));
+  const perYear = players.flatMap((p) => {
+    const counts: Record<string, number> = {};
+    for (const m of new Set(p.rows.map((r) => r[0]))) counts[m.slice(0, 4)] = (counts[m.slice(0, 4)] ?? 0) + 1;
+    return Object.values(counts);
+  });
+  return {
+    months,
+    launches: Math.max(1, ...monthly(2)),
+    kills: Math.max(1, ...monthly(3)),
+    cumLaunches: total(2),
+    cumKills: total(3),
+    perYear: Math.max(1, ...perYear),
+    podium: Math.max(1, ...players.flatMap((p) => (p.podium ? [p.podium.first_place, p.podium.second_place, p.podium.third_place] : []))),
+  };
+}
+
+export function PlayerCharts({ rows, scale }: { rows: PlayerMonthRow[]; scale?: ChartScale }) {
   const launchData = useMemo(() => buildFactionMonthData(rows, 2), [rows]);
   const podium = useMemo(() => bestPlaceByMonth(rows), [rows]);
   const killData = useMemo(() => buildFactionMonthData(rows, 3), [rows]);
 
   if (launchData.length === 0) return null;
 
-  const allMonths = launchData.map(d => d.month);
+  const allMonths = scale?.months ?? launchData.map(d => d.month);
   const launchMV = launchData.map(d => ({ month: d.month, value: d.total }));
   const killMV = killData.map(d => ({ month: d.month, value: d.total }));
   const bestLaunches = launchMV.reduce((a, b) => b.value > a.value ? b : a);
@@ -445,15 +488,15 @@ function PlayerCharts({ rows }: { rows: PlayerMonthRow[] }) {
     <div style={{ marginBottom: 16 }}>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 16 }}>
         <div>
-          <FactionBarChart data={launchData} label="Launches" allMonths={allMonths} podium={podium} />
+          <FactionBarChart data={launchData} label="Launches" allMonths={allMonths} podium={podium} max={scale?.launches} />
           <div style={{ fontSize: 10, color: "var(--text-dim)" }}>Peak: {bestLaunches.month} ({compact(bestLaunches.value)})</div>
         </div>
         <div>
-          <FactionBarChart data={killData} label="Kills" allMonths={allMonths} podium={podium} />
+          <FactionBarChart data={killData} label="Kills" allMonths={allMonths} podium={podium} max={scale?.kills} />
           {bestKills ? <div style={{ fontSize: 10, color: "var(--text-dim)" }}>Peak: {bestKills.month} ({compact(bestKills.value)})</div> : null}
         </div>
-        <CumulativeLine data={launchMV} label="Cumulative launches" allMonths={allMonths} />
-        <CumulativeLine data={killMV} label="Cumulative kills" allMonths={allMonths} />
+        <CumulativeLine data={launchMV} label="Cumulative launches" allMonths={allMonths} max={scale?.cumLaunches} />
+        <CumulativeLine data={killMV} label="Cumulative kills" allMonths={allMonths} max={scale?.cumKills} />
       </div>
     </div>
   );

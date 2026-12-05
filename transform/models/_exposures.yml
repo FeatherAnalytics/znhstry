@@ -18,7 +18,7 @@ exposures:
       export.py. The list below is therefore the models export.py names, and nothing
       else: `fct_zone_events` (through the `zone_events` view that applies the
       RECORD_START cut), `dim_zone`, `fct_global_daily`, the two lookups, and
-      `fct_zone_battles`, which feeds the Most Active Zones overlay in the timelapse, `stg_exchange_rates`, which feeds the Calculator's rate dropdown through `depot.json.br`, and the leaderboard marts plus `dim_player`, which feed the Leaderboards page through `leaderboards.json.br`.
+      `fct_zone_battles`, which feeds the Most Active Zones overlay in the timelapse, `stg_exchange_rates`, which feeds the Calculator's rate dropdown through `depot.json.br`, and the leaderboard marts plus `dim_player`, which feed the Leaderboards page through `leaderboards.json.br`, and the player, battle-player and Atlantis player marts, which feed the Players page through `players/`.
 
       Two marts are deliberately absent. `fct_zone_checkpoints` and
       `fct_country_daily` are built and tested but read by nothing outside
@@ -39,3 +39,9 @@ exposures:
       - ref('fct_leaderboard_entry')
       - ref('fct_world_totals')
       - ref('dim_player')
+      - ref('fct_player_profile')
+      - ref('fct_battle_player')
+      - ref('dim_atlantis_player')
+      - ref('dim_atlantis_tournament')
+      - ref('fct_atlantis_payout')
+      - ref('fct_atlantis_player_month_derived')

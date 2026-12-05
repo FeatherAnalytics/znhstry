@@ -1397,6 +1397,61 @@ def _export_depot(con: duckdb.DuckDBPyConnection, out: Path) -> int:
     )
 
 
+# Positional, because every weekly collection adds ~3,200 rows and keys would repeat in each.
+LEADERBOARD_FACTIONS = ("Legion", "Swarm", "Faceless")
+
+
+def _export_leaderboards(con: duckdb.DuckDBPyConnection, out: Path) -> int:
+    """Every weekly leaderboard collection, the World totals, and each listed player's profile.
+
+    `entries[board]` rows are `[date_index, player_index, rank, value, faction_index]`, with
+    faction_index into LEADERBOARD_FACTIONS (-1 when the row had none). `players` rows are
+    `[name, level, status, current_rank, start_date]`, the profile fields null for a player
+    never fetched. The page derives the latest standings, the changes since the previous
+    collection and each player's history from these.
+    """
+    dates = [r[0].isoformat() for r in con.execute(
+        "select distinct date from fct_leaderboard_entry order by 1"
+    ).fetchall()]
+    date_index = {d: i for i, d in enumerate(dates)}
+    players = con.execute("""
+        select
+            any_value(e.player_name order by e.date desc),
+            p.level,
+            p.status,
+            p.current_rank,
+            strftime(p.start_date, '%Y-%m-%d')
+        from fct_leaderboard_entry e
+        left join dim_player p using (player_key)
+        group by e.player_key, p.level, p.status, p.current_rank, p.start_date
+        order by e.player_key
+    """).fetchall()
+    player_index = {row[0].lower(): i for i, row in enumerate(players)}
+    entries: dict[str, list[list]] = {}
+    for board, date, key, rank, value, faction in con.execute("""
+        select board, date, player_key, rank, value, faction
+        from fct_leaderboard_entry
+        order by board, date, rank, player_key
+    """).fetchall():
+        entries.setdefault(board, []).append([
+            date_index[date.isoformat()], player_index[key], rank, value,
+            LEADERBOARD_FACTIONS.index(faction) if faction in LEADERBOARD_FACTIONS else -1,
+        ])
+    world = [
+        [d.isoformat(), zones, pct]
+        for d, zones, pct in con.execute(
+            "select date, total_zones, uncaptured_pct from fct_world_totals order by date"
+        ).fetchall()
+    ]
+    return _write_json(out / "leaderboards.json.br", {
+        "dates": dates,
+        "factions": list(LEADERBOARD_FACTIONS),
+        "players": [list(row) for row in players],
+        "entries": entries,
+        "world_totals": world,
+    })
+
+
 def _export_atlantis(con: duckdb.DuckDBPyConnection, out: Path) -> dict[str, Any]:
     tree = out / "atlantis"
     tree.mkdir(parents=True, exist_ok=True)
@@ -2413,6 +2468,7 @@ def export_all(scope_name: str | None = None, out: Path | None = None) -> None:
         flashpoints = _export_flashpoints(con, out)
         atlantis = _export_atlantis(con, out)
         _export_depot(con, out)
+        _export_leaderboards(con, out)
 
         span = con.execute(
             "select min(activity_date), max(activity_date) from zone_events e "

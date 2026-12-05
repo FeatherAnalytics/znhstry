@@ -473,6 +473,12 @@ that ingest does not unpack. See `thoughts/future-features.md`.
 
 **Derived months render a static dashboard from battle report data.** No time-series charts (there are no hourly observations); a single zones table ordered by triangle, with no trend column, replaces the grouped zone tables; players are grouped by attributed faction with an Unconfirmed group at the end; rows are not clickable (no player or zone detail). "Not yet attributed" appears where the backfill has not reached and all players are Unconfirmed. History and All Time merge derived months with collected ones, labeled "derived" in muted text.
 
+## The Leaderboards page
+
+`/leaderboards` shows one of the seven top-level boards at one weekly collection, newest by default: rank, places moved, player, faction, value and its change since that board's previous collection, with "new" for a player who was not on it. World also shows Total Zones and Uncaptured. Clicking a player opens a panel with their profile (level, status, rank, start date), their latest rank and value on every board they appear on, and one chart per board across collections. Everything comes from `leaderboards.json.br`; board, collection date and player live in the URL.
+
+**Changes compare a board with its own previous collection,** not with the previous date overall, so a board skipped one week still compares against its last good collection.
+
 ## The Calculator
 
 `/calculator` answers one question: what a number of launches of one formation costs. Formation and launches give bots and energy, hence Nanobot Refreshes (1 Cube = 5,000 bots) and Energy Recharges (1 Cube = 4 × 100 energy). A formation that consumes ordnance adds its Qredit cost; Qredits the player already has are spent first and the shortfall is converted to Cubes at the chosen rate. The page shows one total in Cubes, the breakdown, and total Qredits and Cubes used.

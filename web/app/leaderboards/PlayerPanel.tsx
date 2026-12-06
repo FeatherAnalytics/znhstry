@@ -80,7 +80,7 @@ export default function PlayerPanel({ data, playerKey, onClose }: Props) {
         </table>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(420px, 1fr))", gap: "0 24px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(420px, 100%), 1fr))", gap: "0 24px" }}>
       {history.map(({ board, values }) => {
         const meta = BOARDS.find((b) => b.key === board);
         const x = boardDates(data, board).map((d) => Date.parse(data.dates[d] + "T00:00:00Z") / 1000);

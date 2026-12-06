@@ -481,9 +481,11 @@ that ingest does not unpack. See `thoughts/future-features.md`.
 
 ## The Players page
 
-`/players` looks up one player by name and, optionally, a second to compare. The name boxes suggest from all ~19.4k players we hold a name for, names starting with the typed text first. For each player: profile (status, start date, level, faction, rank, rank points) beside all 45 medals on a wide screen, rank and value on the seven leaderboards, regular battle report totals (Atlantis excluded) with a map of every zone a report put them in, and Atlantis totals with the All Time tab's own player charts. Two players render as two columns of every table and two series on every chart.
+`/players` looks up one player by name and, optionally, a second to compare. The name boxes suggest from all ~19.4k players we hold a name for, names starting with the typed text first. For each player: profile (status, start date, level, faction, rank, rank points) beside all 45 medals on a wide screen, rank and value on the seven leaderboards, Most Active Zones totals (Atlantis excluded, the heading linked to the portal's own page) with a map of every zone a report put them in, and Atlantis totals with the All Time tab's own player charts. Two players render as two columns of every table and two series on every chart; on a phone the per-player blocks stack instead, so nothing scrolls sideways.
 
 **Names wear their faction's color; charts wear identity colors.** A name is colored by the player's current faction, or gold for a Mercenary. Chart lines, map dots and the swatch beside each name use blue and orange, which no faction, placement or MAZ color uses, because two players can share a faction and still need telling apart.
+
+**Atlantis charts are laid out per chart, not per player.** `playerChartItems` in `AllTime.tsx` returns one player's charts in order; the Atlantis tab arranges them as it always has, and the Players page gives each chart its own row holding every player's copy, side by side where they fit and one above the other on a phone, so the two charts being compared are never separated.
 
 **Compared Atlantis charts share their axes.** Side by side, both players' charts span the same months and the same maximum on every chart, so equal heights mean equal values; `sharedScale` in `AllTime.tsx` builds it, and the Atlantis tab, which passes no scale, keeps per-player axes.
 

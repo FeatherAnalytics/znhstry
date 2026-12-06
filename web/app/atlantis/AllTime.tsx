@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useEffect, useRef, useCallback, type CSSProperties } from "react";
+import { Fragment, useMemo, useState, useEffect, useRef, useCallback, type CSSProperties, type ReactNode } from "react";
 import { useChartHover, useBarHover } from "./useChartHover";
 import { useWidth, YearLabels } from "./chartUtils";
 import { useSearchParams, useRouter } from "next/navigation";
@@ -120,8 +120,7 @@ function PlayerDetail({ name, player, onClose }: { name: string; player: AllTime
         filter={{ value: factionFilter, onChange: f => setFactionFilter(factionFilter === f ? null : f) }}
         onClose={onClose}
       />
-      <PlayerInfoRow data={data} player={player} />
-      <PlayerCharts rows={data} />
+      <PlayerDetailCharts rows={data} player={player} />
       <PlayerDetailTable rows={sorted} detailSort={detailSort} toggleDetailSort={toggleDetailSort} dArrow={dArrow} />
     </div>
   );
@@ -148,7 +147,7 @@ function sortDetailRows(rows: PlayerMonthRow[], col: DetailSort, asc: boolean): 
   });
 }
 
-function FactionBreakdown({ data }: { data: PlayerMonthRow[] }) {
+function FactionBreakdown({ data, always = false }: { data: PlayerMonthRow[]; always?: boolean }) {
   const totals: Record<string, { launches: number; kills: number; tournaments: number; qredits: number }> = {};
   const months: Record<string, Set<string>> = {};
   for (const r of data) {
@@ -160,7 +159,8 @@ function FactionBreakdown({ data }: { data: PlayerMonthRow[] }) {
     totals[f].qredits += (r[6] ?? 0);
   }
   const entries = Object.entries(totals).sort(([, a], [, b]) => b.launches - a.launches);
-  if (entries.length <= 1) return null;
+  // One faction says nothing on its own, but beside another player's breakdown it is the comparison.
+  if (entries.length <= 1 && !always) return null;
   const grand = entries.reduce((s, [, d]) => ({ launches: s.launches + d.launches, kills: s.kills + d.kills, tournaments: s.tournaments + d.tournaments, qredits: s.qredits + d.qredits }), { launches: 0, kills: 0, tournaments: 0, qredits: 0 });
 
   return (
@@ -347,20 +347,10 @@ function CumulativeLine({ data, label, allMonths, max }: { data: MonthVal[]; lab
 
 export type Podium = Pick<AllTimePlayer, "top_three" | "first_place" | "second_place" | "third_place">;
 
-export function PlayerInfoRow({ data, player, scale }: { data: PlayerMonthRow[]; player: Podium | undefined; scale?: ChartScale }) {
-  const yearCounts = useMemo(() => {
-    const months = new Set(data.map(r => r[0]));
-    const yrs: Record<string, number> = {};
-    for (const m of months) { const y = m.slice(0, 4); yrs[y] = (yrs[y] ?? 0) + 1; }
-    return Object.entries(yrs).sort(([a], [b]) => a.localeCompare(b)).map(([y, c]) => ({ year: y, count: c }));
-  }, [data]);
-  return (
-    <div style={{ display: "flex", gap: 16, alignItems: "flex-start", marginBottom: 12, flexWrap: "wrap" }}>
-      <FactionBreakdown data={data} />
-      {player ? <PlacementBars player={player} max={scale?.podium} /> : null}
-      <YearBars data={yearCounts} max={scale?.perYear} />
-    </div>
-  );
+function yearCounts(rows: PlayerMonthRow[]): { year: string; count: number }[] {
+  const yrs: Record<string, number> = {};
+  for (const m of new Set(rows.map(r => r[0]))) { const y = m.slice(0, 4); yrs[y] = (yrs[y] ?? 0) + 1; }
+  return Object.entries(yrs).sort(([a], [b]) => a.localeCompare(b)).map(([y, c]) => ({ year: y, count: c }));
 }
 
 function PlacementBars({ player, max }: { player: Podium; max?: number }) {
@@ -470,35 +460,53 @@ export function sharedScale(players: { rows: PlayerMonthRow[]; podium?: Podium }
   };
 }
 
-export function PlayerCharts({ rows, scale }: { rows: PlayerMonthRow[]; scale?: ChartScale }) {
-  const launchData = useMemo(() => buildFactionMonthData(rows, 2), [rows]);
-  const podium = useMemo(() => bestPlaceByMonth(rows), [rows]);
-  const killData = useMemo(() => buildFactionMonthData(rows, 3), [rows]);
+function PeakBarChart(props: { data: FactionMonthVal[]; label: string; allMonths: string[]; podium: Map<string, number>; max?: number }) {
+  const best = props.data.reduce<FactionMonthVal | null>((a, b) => (b.total > (a?.total ?? 0) ? b : a), null);
+  return (
+    <div>
+      <FactionBarChart {...props} />
+      {best ? <div style={{ fontSize: 10, color: "var(--text-dim)" }}>Peak: {best.month} ({compact(best.total)})</div> : null}
+    </div>
+  );
+}
 
-  if (launchData.length === 0) return null;
+interface ChartItem {
+  key: string;
+  node: ReactNode;
+}
 
+/** One player's detail charts in display order, for a page that lays them out itself. */
+export function playerChartItems(rows: PlayerMonthRow[], player: Podium | undefined, scale?: ChartScale): ChartItem[] {
+  const launchData = buildFactionMonthData(rows, 2);
+  const killData = buildFactionMonthData(rows, 3);
+  const podium = bestPlaceByMonth(rows);
   const allMonths = scale?.months ?? launchData.map(d => d.month);
   const launchMV = launchData.map(d => ({ month: d.month, value: d.total }));
   const killMV = killData.map(d => ({ month: d.month, value: d.total }));
-  const bestLaunches = launchMV.reduce((a, b) => b.value > a.value ? b : a);
-  const bestKills = killMV.filter(d => d.value > 0).length > 0
-    ? killMV.reduce((a, b) => b.value > a.value ? b : a) : null;
+  return [
+    { key: "factions", node: <FactionBreakdown data={rows} always={scale !== undefined} /> },
+    { key: "podium", node: player ? <PlacementBars player={player} max={scale?.podium} /> : null },
+    { key: "years", node: <YearBars data={yearCounts(rows)} max={scale?.perYear} /> },
+    { key: "launches", node: <PeakBarChart data={launchData} label="Launches" allMonths={allMonths} podium={podium} max={scale?.launches} /> },
+    { key: "kills", node: <PeakBarChart data={killData} label="Kills" allMonths={allMonths} podium={podium} max={scale?.kills} /> },
+    { key: "cumLaunches", node: <CumulativeLine data={launchMV} label="Cumulative launches" allMonths={allMonths} max={scale?.cumLaunches} /> },
+    { key: "cumKills", node: <CumulativeLine data={killMV} label="Cumulative kills" allMonths={allMonths} max={scale?.cumKills} /> },
+  ];
+}
 
+/** The breakdown, podium and per-year row, then the four monthly charts in a grid. */
+function PlayerDetailCharts({ rows, player }: { rows: PlayerMonthRow[]; player: Podium | undefined }) {
+  const items = playerChartItems(rows, player);
+  const render = (list: ChartItem[]) => list.map((item) => <Fragment key={item.key}>{item.node}</Fragment>);
   return (
-    <div style={{ marginBottom: 16 }}>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 16 }}>
-        <div>
-          <FactionBarChart data={launchData} label="Launches" allMonths={allMonths} podium={podium} max={scale?.launches} />
-          <div style={{ fontSize: 10, color: "var(--text-dim)" }}>Peak: {bestLaunches.month} ({compact(bestLaunches.value)})</div>
-        </div>
-        <div>
-          <FactionBarChart data={killData} label="Kills" allMonths={allMonths} podium={podium} max={scale?.kills} />
-          {bestKills ? <div style={{ fontSize: 10, color: "var(--text-dim)" }}>Peak: {bestKills.month} ({compact(bestKills.value)})</div> : null}
-        </div>
-        <CumulativeLine data={launchMV} label="Cumulative launches" allMonths={allMonths} max={scale?.cumLaunches} />
-        <CumulativeLine data={killMV} label="Cumulative kills" allMonths={allMonths} max={scale?.cumKills} />
+    <>
+      <div style={{ display: "flex", gap: 16, alignItems: "flex-start", marginBottom: 12, flexWrap: "wrap" }}>
+        {render(items.slice(0, 3))}
       </div>
-    </div>
+      <div style={{ marginBottom: 16, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(320px, 100%), 1fr))", gap: 16 }}>
+        {render(items.slice(3))}
+      </div>
+    </>
   );
 }
 

@@ -112,7 +112,7 @@ function ZoneCard({ dot, onClose }: { dot: Dot; onClose: () => void }) {
 function Legend({ series }: { series: MazSeries[] }) {
   const keys = series.length > 1 ? [...series.map((s) => ({ label: s.name, color: s.color })), { label: "Both", color: SHARED.color }] : [];
   return (
-    <div style={{ display: "flex", gap: 16, marginTop: 6, fontSize: 11, color: "var(--text-dim)", minHeight: 16 }}>
+    <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 16px", marginTop: 6, fontSize: 11, color: "var(--text-dim)", minHeight: 16 }}>
       {keys.map((k) => (
         <span key={k.label} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
           <span style={{ width: 8, height: 8, borderRadius: "50%", background: k.color }} aria-hidden />

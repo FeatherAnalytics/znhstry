@@ -3,7 +3,7 @@
 import { Fragment, type CSSProperties, type ReactNode } from "react";
 import { MultiSeries } from "@/components/charts/MultiSeries";
 import { factionColor } from "../atlantis/lib";
-import { PlayerCharts, PlayerInfoRow, sharedScale, type ChartScale, type Podium } from "../atlantis/AllTime";
+import { playerChartItems, sharedScale, type ChartScale, type Podium } from "../atlantis/AllTime";
 import { BOARDS, boardDates, formatDay, playerHistory, type LeaderboardsPayload } from "../leaderboards/lib";
 import MazMap from "./MazMap";
 import {
@@ -33,7 +33,10 @@ const num = (n: number | null | undefined) => (n == null ? dim("—") : n.toLoca
 const day = (iso: string | null) => (iso ? formatDay(iso) : dim("—"));
 const month = (m: string | undefined) => (m ? formatMonth(m) : dim("—"));
 
-function Section({ title, children, style }: { title: string; children: ReactNode; style?: CSSProperties }) {
+/** A column per player wherever each fits at 360 px, otherwise stacked, so a phone never scrolls sideways. */
+const playerColumns = (n: number) => (n > 1 ? "repeat(auto-fit, minmax(min(360px, 100%), 1fr))" : "1fr");
+
+function Section({ title, children, style }: { title: ReactNode; children: ReactNode; style?: CSSProperties }) {
   return (
     <section style={{ ...section, ...style }}>
       <h2 className="display" style={{ fontSize: 14, margin: "0 0 12px" }}>{title}</h2>
@@ -78,7 +81,7 @@ function MercenaryBadge() {
   return (
     <span
       title={`Earned all three defection medals: ${MERCENARY_MEDALS.join(", ")}`}
-      style={{ border: "1px solid var(--gold)", color: "var(--gold)", borderRadius: 3, padding: "1px 6px", fontSize: 11, letterSpacing: "0.08em", textTransform: "uppercase" }}
+      style={{ border: "1px solid var(--gold)", color: "var(--gold)", borderRadius: 3, padding: "1px 6px", fontSize: 11, letterSpacing: "0.08em", textTransform: "uppercase", whiteSpace: "nowrap" }}
     >
       Mercenary
     </span>
@@ -109,7 +112,7 @@ export function Headline({ players }: { players: Selected[] }) {
 
 function Profile({ players }: { players: Selected[] }) {
   return (
-    <Section title="Profile" style={{ flex: "0 0 auto" }}>
+    <Section title="Profile" style={{ flex: "0 1 auto", minWidth: 0 }}>
       <StatTable
         players={players}
         rows={[
@@ -140,7 +143,7 @@ function PlayerBadges({ s }: { s: Selected }) {
   const count = player.medalNames.filter((m) => earned(player, m)).length;
   return (
     <div>
-      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8, flexWrap: "wrap" }}>
         <PlayerName s={s} />
         {dim(`${count} of ${player.medalNames.length}`)}
         {isMercenary(player) ? <MercenaryBadge /> : null}
@@ -148,9 +151,6 @@ function PlayerBadges({ s }: { s: Selected }) {
       <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
         {player.medalNames.map((m) => <Medal key={m} name={m} state={earned(player, m)} />)}
       </div>
-      {player.medals.includes("-") ? (
-        <div style={{ color: "var(--text-dim)", marginTop: 8, fontSize: 11 }}>Faded medals are not collected for this player yet; they fill in at the next profile refresh.</div>
-      ) : null}
     </div>
   );
 }
@@ -158,7 +158,7 @@ function PlayerBadges({ s }: { s: Selected }) {
 function Badges({ players }: { players: Selected[] }) {
   return (
     <Section title="Badges" style={{ flex: "1 1 480px", minWidth: 0 }}>
-      <div style={{ display: "grid", gridTemplateColumns: `repeat(${players.length}, minmax(0, 1fr))`, gap: 24 }}>
+      <div style={{ display: "grid", gridTemplateColumns: playerColumns(players.length), gap: 24 }}>
         {players.map((s) => <PlayerBadges key={s.player.name} s={s} />)}
       </div>
     </Section>
@@ -218,7 +218,7 @@ export function Leaderboards({ players, data }: { players: Selected[]; data: Lea
           </tbody>
         </table>
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(420px, 1fr))", gap: "12px 24px", marginTop: 16 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(420px, 100%), 1fr))", gap: "12px 24px", marginTop: 16 }}>
         {boards.map((b) => {
           const dates = boardDates(data, b.key);
           return (
@@ -238,19 +238,22 @@ export function Leaderboards({ players, data }: { players: Selected[]; data: Lea
   );
 }
 
+const mazTitle = (
+  <a href="https://portal.qonqr.com/Home/MostActiveZones" target="_blank" rel="noopener noreferrer" style={{ color: "inherit" }}>
+    Most Active Zones
+  </a>
+);
+
 const ratio = (t: BattleTotals | null) => (t && t.lost ? (t.kills / t.lost).toFixed(2) : dim("—"));
 
 export function Battles({ players }: { players: Selected[] }) {
   const totals = new Map(players.map(({ player }) => [player, battleTotals(player)]));
   if (![...totals.values()].some(Boolean)) {
-    return <Section title="Battle reports">{dim("No appearances in a regular battle report.")}</Section>;
+    return <Section title={mazTitle}>{dim("No Most Active Zones appearances outside Atlantis.")}</Section>;
   }
   const t = (p: Player) => totals.get(p) ?? null;
   return (
-    <Section title="Battle reports">
-      <div style={{ color: "var(--text-dim)", marginBottom: 8 }}>
-        Regular Most Active Zones reports, Atlantis excluded. A report lists the day&apos;s ten busiest zones, so a player launches in many zones no report covers.
-      </div>
+    <Section title={mazTitle}>
       <div style={{ display: "flex", gap: 24, flexWrap: "wrap", alignItems: "flex-start" }}>
         <StatTable
           players={players}
@@ -275,7 +278,12 @@ export function Battles({ players }: { players: Selected[] }) {
 
 function Factions({ factions }: { factions: string[] }) {
   if (!factions.length) return dim("—");
-  return <>{factions.map((f, i) => <Fragment key={f}>{i ? ", " : ""}<span style={{ color: factionColor(f) }}>{f}</span></Fragment>)}</>;
+  // The table cells never wrap; three factions can, between names, so the table fits a phone.
+  return (
+    <span style={{ whiteSpace: "normal" }}>
+      {factions.map((f, i) => <Fragment key={f}>{i ? ", " : ""}<span style={{ color: factionColor(f), whiteSpace: "nowrap" }}>{f}</span></Fragment>)}
+    </span>
+  );
 }
 
 export function Atlantis({ players }: { players: Selected[] }) {
@@ -303,9 +311,7 @@ export function Atlantis({ players }: { players: Selected[] }) {
           ["Latest", (p) => month(t(p)?.last)],
         ]}
       />
-      <div style={{ display: "grid", gridTemplateColumns: `repeat(${players.length}, minmax(0, 1fr))`, gap: 24 }}>
-        {players.map((s) => (s.player.atlantis?.length ? <AtlantisCharts key={s.player.name} s={s} scale={scale} /> : <div key={s.player.name} />))}
-      </div>
+      <AtlantisChartRows players={players} scale={scale} />
     </Section>
   );
 }
@@ -315,13 +321,25 @@ function podiumOf(player: Player): Podium {
   return { top_three, first_place, second_place, third_place };
 }
 
-function AtlantisCharts({ s, scale }: { s: Selected; scale?: ChartScale }) {
-  const { player } = s;
+/**
+ * One row per chart, each holding that chart for every player: side by side where they fit, one
+ * above the other on a phone, so a pair being compared is never split by the rest of the charts.
+ */
+function AtlantisChartRows({ players, scale }: { players: Selected[]; scale?: ChartScale }) {
+  const items = players.map(({ player }) => (player.atlantis?.length ? playerChartItems(player.atlantis, podiumOf(player), scale) : null));
+  const keys = items.find(Boolean)?.map((item) => item.key) ?? [];
   return (
-    <div style={{ marginTop: 20 }}>
-      <div style={{ marginBottom: 8 }}><PlayerName s={s} /></div>
-      <PlayerInfoRow data={player.atlantis!} player={podiumOf(player)} scale={scale} />
-      <PlayerCharts rows={player.atlantis!} scale={scale} />
-    </div>
+    <>
+      {keys.map((key, k) => (
+        <div key={key} style={{ display: "grid", gridTemplateColumns: playerColumns(players.length), gap: "12px 24px", marginTop: 20 }}>
+          {players.map((s, i) => (
+            <div key={s.player.name} style={{ minWidth: 0 }}>
+              {players.length > 1 ? <div style={{ fontSize: 11, marginBottom: 4 }}><PlayerName s={s} /></div> : null}
+              {items[i]?.[k].node ?? dim("No Atlantis tournament on record.")}
+            </div>
+          ))}
+        </div>
+      ))}
+    </>
   );
 }

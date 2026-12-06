@@ -1178,7 +1178,8 @@ export default function Page() {
   // The nav sits under the wordmark rather than beside it: at 1280px the header
   // is already full to the pixel, and stacked it costs no width at all.
   const masthead = (
-    <div style={{ display: "flex", flexDirection: "column", gap: 3, flexShrink: 0 }}>
+    // On a phone it shares a row with the area picker, so it shrinks and the nav wraps.
+    <div style={{ display: "flex", flexDirection: "column", gap: 3, flexShrink: compact ? 1 : 0, minWidth: 0 }}>
       <span className="display" style={{ fontSize: compact ? 15 : 18, whiteSpace: "nowrap" }}>
         Zone History
       </span>

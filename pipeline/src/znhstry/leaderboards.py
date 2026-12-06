@@ -230,25 +230,41 @@ def _collect_board(client, board: str, date) -> tuple[list[dict], dict | None]:
     return entries, world
 
 
+def _store_boards(client, boards: list[str], date) -> tuple[int, list[str]]:
+    """Read and store each board; the rows stored and the boards that could not be read."""
+    stored, skipped = 0, []
+    for board in boards:
+        try:
+            entries, world = _collect_board(client, board, date)
+        except BoardUnreadable as error:
+            log.warning("leaderboards: %s skipped: %s", board, error)
+            skipped.append(board)
+            continue
+        _merge(ENTRIES_PATH, ENTRIES_SCHEMA, ["board", "date", "player_name"], entries)
+        if world:
+            _merge(WORLD_PATH, WORLD_SCHEMA, ["date"], [world])
+        stored += len(entries)
+        log.info("leaderboards: %s, %d rows", board, len(entries))
+    return stored, skipped
+
+
 def collect_leaderboards() -> int:
-    """Read all seven boards and store the ones whose two methods agree. Fails if any did not."""
+    """Read all seven boards and store the ones whose two methods agree. Fails if any did not.
+
+    Every board that fails is tried once more after the rest, again making
+    `PROFILE_RETRIES` fetches: the portal can serve its error page for one board while the
+    others load, and the pass at the end gives a passing fault time to clear.
+    """
     ensure_tables()
     date = datetime.now(UTC).date()
-    stored, skipped = 0, []
     with profiles._client() as client:
         profiles.login(client)
-        for board in BOARDS:
-            try:
-                entries, world = _collect_board(client, board, date)
-            except BoardUnreadable as error:
-                log.warning("leaderboards: %s skipped: %s", board, error)
-                skipped.append(board)
-                continue
-            _merge(ENTRIES_PATH, ENTRIES_SCHEMA, ["board", "date", "player_name"], entries)
-            if world:
-                _merge(WORLD_PATH, WORLD_SCHEMA, ["date"], [world])
-            stored += len(entries)
-            log.info("leaderboards: %s, %d rows", board, len(entries))
+        stored, skipped = _store_boards(client, list(BOARDS), date)
+        if skipped:
+            log.info("leaderboards: retrying %s at the end of the run", ", ".join(skipped))
+            time.sleep(config.PROFILE_BACKOFF)
+            retried, skipped = _store_boards(client, skipped, date)
+            stored += retried
     if skipped:
         raise SystemExit(f"leaderboards skipped: {', '.join(skipped)}")
     return stored

@@ -13,7 +13,7 @@ The column reference is in `pipeline/src/znhstry/schema.py` (dtypes) and the CSV
 | `portal.qonqr.com` | battle reports, one HTML page per report | ten a day |
 | `portal.qonqr.com/Atlantis` | the monthly tournament leaderboard and zone counts | every 5 minutes, tournament days only |
 | `portal.qonqr.com/Player/Details` | player level, faction, status, current rank, start date (Private) and 45 medal flags; login-only, one page per player | four batches a day (`player-refresh.yml`), 175 per batch, queued by `profiles._targets` |
-| `portal.qonqr.com/Leaderboard/*` | the seven top-level boards' rank, player, faction and value, plus the World page's Total Zones and Uncaptured; login-only | weekly at 00:02 UTC Sunday (`leaderboards.yml`) |
+| `portal.qonqr.com/Leaderboard/*` | the seven top-level boards' rank, player, faction and value, plus the World page's Total Zones and Uncaptured; login-only | weekly at 00:02 UTC Sunday (`leaderboards.yml`); a board that fails is retried once after the rest, then the run fails red |
 | `portal.qonqr.com/Leaderboard/Country/*`, `/Region/*` | player names only, a one-time seed (`seed-names`) for the profile queue; never their numbers | once |
 | `portal.qonqr.com/Depot/Exchange` | the day's cube-to-Qredit exchange rate; login-only | nightly, before the warehouse build; skipped without the `QONQR_*` secrets |
 | `neon-ninja/QONQR_zonedata` | `exchange_rates.csv`, backfills for dates we did not read ourselves (2023-10-16 onward); only missing dates are added, and it has agreed with every date we read | by hand, when the nightly has missed days |

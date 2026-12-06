@@ -61,7 +61,7 @@ jobs:
         working-directory: transform
         env:
           DBT_PROFILES_DIR: .
-        run: uv run dbt build --select stg_player_profiles+
+        run: uv run dbt build --select stg_player_profiles+ +dim_zone +fct_battle_player +dim_atlantis_player +fct_atlantis_payout +fct_atlantis_player_month_derived +fct_atlantis_placement +dim_atlantis_tournament
 
       - name: Publish the player marts
         if: always()
@@ -69,6 +69,14 @@ jobs:
         run: |
           uv run python -m znhstry marts --only players
           uv run python -m znhstry upload --marts --only players
+
+      # The Players page reads players/, not the marts, so without this a fetch shows on the site only after a nightly that happens to rebuild.
+      - name: Publish the Players page data
+        if: always()
+        working-directory: pipeline
+        run: |
+          uv run python -m znhstry export --only players
+          uv run python -m znhstry upload --only players
 
       - name: Archive the profiles
         if: always()

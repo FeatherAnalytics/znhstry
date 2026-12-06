@@ -56,6 +56,7 @@ uv run python -m znhstry backfill         # re-fetch historical battle report pa
 uv run python -m znhstry ingest --slots 7 # force specific ring slots (day of month)
 uv run python -m znhstry boundaries       # rebuild the admin outlines
 uv run python -m znhstry export --only atlantis  # rebuild only atlantis/; requires an existing meta.json from a full export
+uv run python -m znhstry export --only players   # rebuild only players/; `upload --only players` pushes it alone, as both profile jobs do
 
 cd web
 npm run data   # serve dist/data on :3002 — the map is empty without it

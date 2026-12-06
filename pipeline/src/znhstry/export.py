@@ -2714,3 +2714,17 @@ def export_atlantis_only(scope_name: str | None = None) -> None:
         tmp.write_text(json.dumps(meta, indent=2), encoding="utf-8")
         tmp.replace(meta_path)
     log.info("atlantis-only export complete")
+
+
+def export_players_only(scope_name: str | None = None) -> None:
+    """Rebuild only the players/ tree, for the profile jobs, which publish between nightlies.
+
+    Nothing in meta.json describes it: the viewer reads `players/index.json.br` directly.
+    """
+    out = config.WEB_DATA / config.SCOPES[scope_name or config.DEFAULT_SCOPE].name
+    shutil.rmtree(out / "players", ignore_errors=True)
+    con = duckdb.connect(str(config.DUCKDB_PATH), read_only=True)
+    try:
+        _export_players(con, out)
+    finally:
+        con.close()

@@ -93,7 +93,7 @@ def _parser() -> argparse.ArgumentParser:
         choices=sorted(config.LIVE_MARTS),
         help=(
             "Marts and upload --marts: only that set of between-nightlies marts. Export and "
-            "upload without --marts: atlantis only, the Atlantis tree."
+            "upload without --marts: atlantis or players, that tree alone."
         ),
     )
     return parser
@@ -104,11 +104,15 @@ def _run_ingest(args: argparse.Namespace) -> None:
     _emit(events=sum(ingest.ingest_daily(slots).values()))
 
 
+# The export trees a job may rebuild and publish between nightlies.
+EXPORT_TREES = {"atlantis": export.export_atlantis_only, "players": export.export_players_only}
+
+
 def _run_upload(args: argparse.Namespace) -> None:
     if args.marts and args.only:
         upload.upload_live_marts(args.only)
-    elif args.only == "atlantis":
-        upload.upload_atlantis()
+    elif args.only in EXPORT_TREES:
+        upload.upload_tree(args.only)
     elif args.only:
         # Falling through to upload_all would publish and sweep the whole export.
         raise SystemExit(f"upload --only {args.only} needs --marts")
@@ -117,10 +121,10 @@ def _run_upload(args: argparse.Namespace) -> None:
 
 
 def _run_export(args: argparse.Namespace) -> None:
-    if args.only == "atlantis":
-        export.export_atlantis_only(args.scope)
+    if args.only in EXPORT_TREES:
+        EXPORT_TREES[args.only](args.scope)
     elif args.only:
-        raise SystemExit(f"export has no --only {args.only}; it only rebuilds atlantis")
+        raise SystemExit(f"export has no --only {args.only}; it rebuilds {', '.join(EXPORT_TREES)}")
     else:
         export.export_all(args.scope)
 

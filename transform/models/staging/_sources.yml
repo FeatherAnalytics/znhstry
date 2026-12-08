@@ -56,8 +56,7 @@ sources:
         description: >
           Per-player rows from battle report pages, with faction from the row's CSS
           class and badge booleans from the span classes. Hive-partitioned by year.
-          Populated going forward by scrape_battlestats; null for historical reports
-          until the backfill (6b).
+          Populated by scrape_battlestats, and for older tournament reports by a one-time backfill.
         meta:
           external_location: "read_parquet('../data/raw/battlestats/players/**/*.parquet', hive_partitioning=true)"
       - name: battlestats_player_factions
@@ -75,7 +74,7 @@ sources:
       - name: atlantis_leaderboard
         description: >
           The monthly tournament leaderboard at `portal.qonqr.com/Atlantis`, one row per
-          player per faction per hourly pull. Launch counts reset to zero on the 1st, and a
+          player per faction per pull. Launch counts reset to zero on the 1st, and a
           player who launched for two factions in a month appears once under each, which is
           why faction is part of the key. Rank is not stored; the site's tie-sharing rank is
           derived downstream.
@@ -89,7 +88,7 @@ sources:
           external_location: "read_parquet('../data/raw/atlantis/leaderboard/**/*.parquet', hive_partitioning = true)"
       - name: atlantis_zones
         description: >
-          Bot counts on the nineteen tournament zones, one row per zone per hourly pull.
+          Bot counts on the nineteen tournament zones, one row per zone per pull.
           `Zone` is a stable position key -- `Prime`, then `Legion 1`..`Legion 6`, `Swarm
           1`..`6`, `Faceless 1`..`6`, numbered from the apex of each faction's triangle,
           left to right, top to bottom -- because the names the site shows change monthly.
@@ -137,11 +136,11 @@ sources:
           external_location: "read_parquet('../data/raw/depot/exchange_rates.parquet')"
       - name: leaderboard_entries
         description: >
-          One row per player per board per weekly collection of the portal's seven top-level leaderboards (`world`, `bot_kills`, `captures`, `zone_leads`, `harvest`, `recruit`, `ordnance`): rank as printed, player, faction (the row's class) and the value the page shows. Each row hides ten numbers, nine of them decoys; a board is written only when the page's selector script and the decoys' structure agree on the real column. `date` is the UTC date of the collection, taken at the end of the QONQR week (00:00 UTC Sunday).
+          One row per player per board per collection date of the portal's seven top-level leaderboards (`world`, `bot_kills`, `captures`, `zone_leads`, `harvest`, `recruit`, `ordnance`): rank as printed, player, faction (the row's class) and the value the page shows. Each row hides ten numbers, nine of them decoys; a board is written only when the page's selector script and the decoys' structure agree on the real column. `date` is the UTC date of the collection, taken at the end of the QONQR week (00:00 UTC Sunday).
         meta:
           external_location: "read_parquet('../data/raw/leaderboards/entries.parquet')"
       - name: world_totals
         description: >
-          One row per weekly collection: Total Zones and the Uncaptured share, as the World leaderboard page states them.
+          One row per collection date: Total Zones and the Uncaptured share, as the World leaderboard page states them.
         meta:
           external_location: "read_parquet('../data/raw/leaderboards/world.parquet')"

@@ -6,12 +6,10 @@
 -- one another without aligning axes, at the cost of leading zeros.
 --
 -- Same cumulative-delta trick as fct_global_daily, partitioned by country.
--- Summing this across countries does NOT reproduce fct_global_daily: three
--- zones have events but no row in `zones`, so they carry a null country_id,
--- are filtered out below, and reach the global model only -- 722,697 Swarm
--- bots' worth. That is intended and guarded by
--- `assert_orphan_zones_survive_the_dim_zone_join`; the fix that breaks it is
--- making fct_zone_events' dim_zone join inner.
+-- Summing this across countries need not reproduce fct_global_daily: a zone
+-- with events but no row in `zones` carries a null country_id, is filtered out
+-- below, and reaches the global model only. That is intended; the fix that
+-- breaks it is making fct_zone_events' dim_zone join inner.
 with daily as (
     select
         country_id,

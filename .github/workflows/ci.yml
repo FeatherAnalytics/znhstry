@@ -45,7 +45,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           enable-cache: true
 
@@ -59,7 +59,7 @@ jobs:
       # on a pull request that changed nothing.
       - name: Lint
         working-directory: pipeline
-        run: uvx ruff@0.16.2 check src/znhstry
+        run: uv run ruff check src tests
 
       # Covers the parts with a right answer that does not need the network or the
       # 290 MB raw layer: the ring arithmetic, and the dtype contract the two write
@@ -67,6 +67,12 @@ jobs:
       - name: Unit tests
         working-directory: pipeline
         run: uv run python -m pytest -q
+
+      - name: Lint and test the MCP server
+        working-directory: mcp
+        run: |
+          uv run ruff check src tests
+          uv run python -m pytest -q
 
       # The archive is public, so this needs no secret: `restore` reads the key
       # manifest and checks every file's MD5. ~280 MB.

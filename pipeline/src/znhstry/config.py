@@ -76,7 +76,7 @@ PORTAL_MIN_INTERVAL = 2.0
 # crawl of thousands of pages in one. Four days' worth.
 PORTAL_MAX_PER_RUN = 40
 
-# Player profiles: login-only pages, one per player, ~19,400 names known. player-refresh.yml
+# Player profiles: login-only pages, one per player. player-refresh.yml
 # runs four batches a day, so ~700 a day refreshes everyone about every 28 days. A batch is
 # about 30 minutes.
 PROFILE_INTERVAL = 10.0
@@ -87,9 +87,6 @@ PROFILE_BACKOFF = 60.0
 # A changed status is re-checked a week on; the portal's own steps are 2 weeks, 1 month
 # and 3 months without a launch, so a week catches each step soon after it lands.
 PROFILE_RECHECK_DAYS = 7
-
-BACKFILL_INTERVAL = 10.0
-BACKFILL_BUDGET = 5 * 3600
 
 # Identify ourselves. QONQR's Dropbox is public, but a request with a name on it
 # is the least we can do for someone publishing data for free.
@@ -109,7 +106,7 @@ DUCKDB_PATH = DATA / "znhstry.duckdb"
 # (18% smaller than gzip, and the browser decompresses it, so the client needs
 # no decoding code at all) and a `Cache-Control` that makes every shard
 # revalidate against its ETag rather than be trusted blind - see `upload.py`.
-# It also keeps 105 MB of nightly-rewritten binaries out of the site build
+# It also keeps the nightly-rewritten binaries out of the site build
 # entirely.
 WEB_DATA = ROOT / "dist" / "data"
 
@@ -126,10 +123,9 @@ LIVE_MARTS = {
         "stg_atlantis_leaderboard",
         "fct_atlantis_zone_interval",
         "fct_atlantis_player_interval",
-        "fct_atlantis_faction_hourly",
+        "fct_atlantis_faction_interval",
     ),
     "players": ("fct_player_profile", "dim_player"),
-    "leaderboards": ("fct_leaderboard_entry", "fct_world_totals"),
 }
 LIVE_ENTRIES = "_entries.json"
 
@@ -140,8 +136,6 @@ def live_marts_out(live: str) -> Path:
 # Written by `dbt build`. `marts` reads the model and column descriptions out of it so
 # the published dictionary is dbt's own text rather than a second copy that can drift.
 DBT_MANIFEST = ROOT / "transform" / "target" / "manifest.json"
-
-EARTH_RADIUS_KM = 6371.0088
 
 # --- The bucket's public URL --------------------------------------------------
 #
@@ -159,21 +153,13 @@ PUBLIC_DATA_ORIGIN = (
 
 @dataclass(frozen=True)
 class Scope:
-    """A geographic slice to export.
-
-    The radius fields are kept because `_create_scope` still implements the
-    haversine filter, but nothing sets them: the site is global and a partial
-    export was only ever a way to iterate faster before the format was settled.
-    """
+    """The slice of the map to export. `global` is the only one."""
 
     name: str
     label: str
-    lat: float | None = None
-    lon: float | None = None
-    radius_km: float | None = None
-    # 1,087,353 zones have never recorded a single bot in fourteen years. They
+    # A large share of zones have never recorded a single bot in fourteen years. They
     # carry no history, but they are real places on the map and the viewer draws
-    # them as faint grey dots so the world is whole rather than only showing
+    # them as faint blue dots so the world is whole rather than only showing
     # where the fighting was. They ride in the lowest-priority geometry tiles
     # and never appear in the display stream.
     active_only: bool = False
@@ -193,48 +179,7 @@ DAY_EPOCH = date(2010, 1, 1)
 
 # QONQR released on 2012-07-30. Everything before it is pre-release testing: 11
 # scattered events between 2012-05-19 and 2012-07-29, plus the 29 backfill
-# sentinel rows dated 2010-01-01. The export drops all of it, so "All time"
-# means the life of the game rather than the life of the table.
-#
-# Cheap to do: 40 events across 40 zones, only 7 of which have no later event
-# and therefore stop counting as ever-played.
+# sentinel rows dated 2010-01-01. The export re-dates all of it to the release,
+# so "All time" means the life of the game rather than the life of the table and
+# the bots those rows carry are the record's opening balance.
 RECORD_START = date(2012, 7, 30)
-
-# How far a nanomissile reaches, which is the outer bound on "who could have
-# fought over this zone" and therefore on how far a fight can spread.
-#
-# The range was increased mid-record and the cutover has to be respected, or the
-# early years get a radius the players did not have and any distance-binned
-# statistic fills its outer bins with unrelated activity.
-#
-# The changelog agrees with the date independently: first sightings step from
-# ~22k a month through April 2017 to ~34k from May and hold, which is what a
-# range increase looks like from the outside. That match is strong enough to
-# make this a constant rather than a guess.
-#
-# Miles, because that is the unit the game itself talks in. `NEAR_ME_KM` in
-# `web/app/page.tsx` is the same 1,000-mile figure - the viewer's "near me" ring
-# and "how far did the fight spread" are the same circle.
-MISSILE_RANGE_INCREASED = date(2017, 4, 26)
-MISSILE_RANGE_KM_BEFORE = 643.7376  # 400 miles
-MISSILE_RANGE_KM_AFTER = 1609.344  # 1,000 miles
-
-# Thirty miles: the scale at which a group of zones is one neighborhood fight
-# rather than a region's population showing through.
-#
-# One constant with two jobs, deliberately. It is the link cutoff for clustering
-# a day's Most Active Zones by distance, and it is the margin a cluster is framed
-# at on a map - so the circle the statistic describes and the circle the reader
-# sees are the same circle. It is also the "zones within thirty miles" radius the
-# neighborhood questions ask about.
-#
-# Chosen against the record rather than for roundness: the tightest known cluster
-# is five zones inside 11 km, the widest single-neighborhood one about 19 km end
-# to end, and the California days that should *not* collapse into one place are
-# 160 km apart at their closest. 48 km sits clear of both edges.
-NEIGHBORHOOD_KM = 48.28032  # 30 miles
-
-
-def missile_range_km(on: date) -> float:
-    """The nanomissile range in force on `on`."""
-    return MISSILE_RANGE_KM_AFTER if on >= MISSILE_RANGE_INCREASED else MISSILE_RANGE_KM_BEFORE

@@ -358,3 +358,52 @@ def test_a_new_year_file_keeps_the_declared_column_order(tmp_path, monkeypatch):
 
     path = tmp_path / "battlestats" / "players" / "year=2019" / "rows.parquet"
     assert list(pl.read_parquet_schema(path)) == list(_PLAYER_SCHEMA)
+
+
+def test_an_interrupted_write_leaves_the_report_to_be_fetched_again(monkeypatch):
+    """Players, then reports, then the checkpoint.
+
+    The next run chooses its targets from the reports on disk and the checkpoint. Written
+    in any other order, a failure between two of the writes leaves a report that looks
+    fetched with no players behind it, and nothing ever asks for it again.
+    """
+    from znhstry import portal
+
+    class Page:
+        text = ""
+
+        def raise_for_status(self) -> None:
+            pass
+
+    class Client:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc) -> bool:
+            return False
+
+        def get(self, url: str) -> Page:
+            return Page()
+
+    written: list[str] = []
+
+    def reports_fail(frame) -> int:
+        written.append("reports")
+        raise OSError("disk full")
+
+    monkeypatch.setattr(portal, "_client", Client)
+    monkeypatch.setattr(portal, "ensure_players_table", lambda: None)
+    monkeypatch.setattr(portal, "existing", lambda: None)
+    monkeypatch.setattr(portal, "most_active_zones", lambda client: [101])
+    monkeypatch.setattr(portal, "checked_through", lambda: 100)
+    monkeypatch.setattr(portal.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(
+        portal, "parse_report", lambda brn, html: ({"number": brn}, [{"number": brn}])
+    )
+    monkeypatch.setattr(portal, "_merge_player_rows", lambda frame: written.append("players"))
+    monkeypatch.setattr(portal, "merge_battlestats", reports_fail)
+    monkeypatch.setattr(portal, "record_checked", lambda number: written.append("checkpoint"))
+
+    with pytest.raises(OSError):
+        portal.scrape_battlestats()
+    assert written == ["players", "reports"]

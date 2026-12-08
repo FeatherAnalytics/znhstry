@@ -9,7 +9,7 @@ from pathlib import Path
 
 import httpx
 
-from . import atlantis, config
+from . import atlantis, atomic, config
 
 log = logging.getLogger(__name__)
 
@@ -57,9 +57,7 @@ def _fetch_snapshot(ts: str) -> Path | None:
         try:
             response = httpx.get(url, timeout=TIMEOUT, follow_redirects=True)
             response.raise_for_status()
-            tmp = path.with_name(path.name + ".tmp")
-            tmp.write_text(response.text, encoding="utf-8")
-            tmp.replace(path)
+            atomic.write_text(path, response.text)
             return path
         except httpx.HTTPError as exc:
             log.warning("wayback: %s attempt %d failed (%s)", ts, attempt + 1, exc)

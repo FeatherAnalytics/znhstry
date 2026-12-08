@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 import polars as pl
 from bs4 import BeautifulSoup
 
-from . import config, profiles
+from . import atomic, config, profiles
 
 log = logging.getLogger(__name__)
 
@@ -64,8 +64,6 @@ def scrape_exchange_rate() -> int:
     frames = [pl.read_parquet(PATH), row] if PATH.exists() else [row]
     merged = pl.concat(frames).unique(subset="rate_date", keep="last").sort("rate_date")
     PATH.parent.mkdir(parents=True, exist_ok=True)
-    tmp = PATH.with_name(PATH.name + ".tmp")
-    merged.write_parquet(tmp, compression="zstd")
-    tmp.replace(PATH)
+    atomic.write_parquet(merged, PATH)
     log.info("exchange: 1 cube = %s Qredits on %s", f"{rate:,}", observed_at.date())
     return rate

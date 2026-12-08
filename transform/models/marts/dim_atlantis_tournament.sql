@@ -1,10 +1,24 @@
 -- Grain: one row per tournament month.
-with last_obs as (
+with observed as (
+    -- The page was read whenever either stream has a row: the board can be up
+    -- before the zones are, and a read can carry zones with no board change.
+    select tournament_month, observed_at from {{ ref('stg_atlantis_zones') }}
+    union
+    select tournament_month, observed_at from {{ ref('stg_atlantis_leaderboard') }}
+),
+
+span as (
     select
         tournament_month,
-        max(observed_at) as last_observed_at,
         min(observed_at) as first_observed_at,
-        count(distinct observed_at) as observations
+        max(observed_at) as last_observed_at,
+        count(*) as observations
+    from observed
+    group by 1
+),
+
+last_obs as (
+    select tournament_month, max(observed_at) as last_observed_at
     from {{ ref('stg_atlantis_zones') }}
     group by 1
 ),
@@ -156,10 +170,12 @@ select
     po.first_pool,
     po.second_pool,
     po.third_pool,
+    -- From the zones, not the span: standings are final only once the zones were read
+    -- after the end, and a last read can carry the board alone.
     t.ends_at <= lo.last_observed_at as is_finished,
-    lo.first_observed_at,
-    lo.last_observed_at,
-    lo.observations,
+    sp.first_observed_at,
+    sp.last_observed_at,
+    sp.observations,
     pl.players,
     pl.launches_total,
     sw.player_name  as swarm_top_player,
@@ -170,6 +186,7 @@ select
     fc.launches     as faceless_top_launches,
     t.source
 from {{ ref('stg_atlantis_tournaments') }} t
+join span sp on sp.tournament_month = t.tournament_month
 join last_obs lo on lo.tournament_month = t.tournament_month
 join pools po on po.tournament_month = t.tournament_month
 join players_at_last pl on pl.tournament_month = t.tournament_month

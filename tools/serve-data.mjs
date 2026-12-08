@@ -29,7 +29,7 @@ const PORT = Number(process.argv[2] ?? 3002);
 // over, because a re-export rewrites the same names with different bytes - a
 // changed column layout, say - and a browser holding the old body has no way to
 // notice. That cost real debugging time: a paint shard that had gained a column
-// still decoded as the old one and painted the whole world dormant grey.
+// still decoded as the old one and painted the whole world as uncaptured.
 //
 // `no-cache` alone does not achieve that. It means "revalidate before reusing",
 // and revalidation needs a validator to send in `If-None-Match`; with no ETag

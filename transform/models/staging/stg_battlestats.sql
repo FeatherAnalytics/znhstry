@@ -6,14 +6,14 @@
 -- factions -- which nothing reads yet and which is one `select` away in raw when
 -- something does.
 --
--- `Country = 'Atlantis'` is the **tournament world**, not test data. 15,837 reports
--- across 2,812 tournament zones and twelve years, and they carry the heaviest fighting
+-- `Country = 'Atlantis'` is the **tournament world**, not test data. Its reports
+-- span twelve years, and they carry the heaviest fighting
 -- in the game: a median 36 active players against 6 for a mapped zone.
 --
 -- They are shaped differently from a geographic report and every field has to be read
 -- accordingly. `Zone ID` is negative, `Region` holds the owning faction rather than a
 -- place (Central, Legion, Swarm, Faceless), and `Zone Name` is a player handle. The
--- negative id is exact and total -- all 15,837 Atlantis reports have one and no other
+-- negative id is exact and total -- every Atlantis report has one and no other
 -- report does -- so it is the discriminator, with the country name as the readable name
 -- for it.
 --
@@ -54,7 +54,7 @@ select
     --
     -- **The faction *player* columns fail on exactly the same 861 rows**, and
     -- that is what identifies the cause. Outside the window both splits are
-    -- exact on all 60,496 reports; inside it the same rows are short on both.
+    -- exact on every report; inside it the same rows are short on both.
     -- So this is the whole per-faction block arriving partially populated, not
     -- anything specific to launches.
     --

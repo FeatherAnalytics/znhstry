@@ -35,7 +35,7 @@ from pathlib import Path
 
 import httpx
 
-from . import config
+from . import atomic, config
 
 log = logging.getLogger(__name__)
 
@@ -43,7 +43,7 @@ log = logging.getLogger(__name__)
 #
 # `immutable` promises a browser the bytes at a URL will never change and licenses it
 # to skip revalidation for a year - not even a hard reload overrides it. The promise
-# was false. Roughly 24,000 zones a year are played for the first time and `zone_ids`
+# was false. Zones are played for the first time every year and `zone_ids`
 # grows whenever a zone appears, so the files marked immutable did change, while
 # `meta.json` refreshed every minute. Readers paired a fresh manifest with year-old
 # shards, the row counts disagreed, and whole regions of the map silently vanished.
@@ -74,11 +74,10 @@ ARCHIVE = "no-store"
 # a pull-request runner - learns what to fetch and how to check it arrived whole.
 MANIFEST_KEY = ARCHIVE_PREFIX + "_manifest.json"
 
-# Each written only by its own job: the Atlantis job, the player-refresh batches and the
-# weekly leaderboards.
+# Each written only by its own job: the Atlantis job and the player-refresh batches.
 # Any other checkout holds a stale copy, so a full archive neither uploads nor sweeps these
 # subtrees; only a run scoped to one may write it.
-OWNED_PREFIXES = ("atlantis/", "players/", "leaderboards/")
+OWNED_PREFIXES = ("atlantis/", "players/")
 
 # The marts as Parquet, written by `upload_marts` and, for the live tables,
 # `upload_live_marts`. Fenced from the export's sweep
@@ -103,7 +102,7 @@ def _cache_control(key: str) -> str:
     return REVALIDATE
 
 
-# A full export is ~1,850 small objects. Serial puts would take many minutes of
+# A full export is well over a thousand small objects. Serial puts would take many minutes of
 # almost pure round-trip; R2 is happy with this much concurrency.
 WORKERS = 16
 
@@ -255,10 +254,10 @@ def archive_raw(bucket: str | None = None, prefix: str = "") -> None:
     mirror, the ring only reaches back 31 days, so everything before that exists
     solely because we kept it - an Actions cache is evictable and a laptop is a
     laptop. The ETag skip means a nightly archive sends the year partition that
-    changed and the ~200 MB that did not stays put.
+    changed and everything that did not stays put.
 
     `prefix` scopes the run to one subtree, e.g. `atlantis/`, so the hourly scrape
-    can archive its few small files without hashing the other 278 MB every hour. A full
+    can archive its few small files without hashing the rest of the archive every hour. A full
     archive leaves the hourly subtree alone, because the copy it holds is older than what
     the hourly job has already pushed.
     """
@@ -348,9 +347,7 @@ def _restore_public(prefix: str, client: httpx.Client | None = None) -> None:
             raise SystemExit(f"{relative}: body does not match the manifest's MD5 - truncated?")
         dest = config.RAW / relative
         dest.parent.mkdir(parents=True, exist_ok=True)
-        tmp = dest.with_name(dest.name + ".tmp")
-        tmp.write_bytes(body)
-        tmp.replace(dest)
+        atomic.write_bytes(dest, body)
         return len(body)
 
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
@@ -365,7 +362,7 @@ def restore_raw(bucket: str | None = None, prefix: str = "") -> None:
     history it does not hold, so `ingest` refuses to run without this.
 
     `prefix` scopes the run to one subtree, e.g. `atlantis/`, so the hourly scrape
-    pulls its few small files rather than the whole 278 MB. An empty subtree is
+    pulls its few small files rather than the whole archive. An empty subtree is
     normal there - the first run has nothing to restore yet - so only the full
     restore treats an empty archive as an error.
     """
@@ -392,9 +389,7 @@ def restore_raw(bucket: str | None = None, prefix: str = "") -> None:
         dest = config.RAW / key[len(ARCHIVE_PREFIX) :]
         dest.parent.mkdir(parents=True, exist_ok=True)
         body = s3.get_object(Bucket=bucket, Key=key)["Body"].read()
-        tmp = dest.with_name(dest.name + ".tmp")
-        tmp.write_bytes(body)
-        tmp.replace(dest)
+        atomic.write_bytes(dest, body)
         return len(body)
 
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
@@ -597,8 +592,9 @@ def upload_all(source: Path | None = None, bucket: str | None = None) -> None:
     _refuse_a_half_written_export(source, files)
 
     s3 = _client()
-    # Manifests last: a client that reads one must find every shard it names.
-    manifests = [p for p in files if p.name.endswith(".json") and p.suffix != ".br"]
+    # Manifests last: a client that reads one must find every shard it names. The trees'
+    # own indexes count, as they do in `upload_tree`.
+    manifests = [p for p in files if p.suffix == ".json" or p.name == "index.json.br"]
     shards = [p for p in files if p not in set(manifests)]
     key_of = {p: p.relative_to(source).as_posix() for p in files}
 
@@ -607,7 +603,7 @@ def upload_all(source: Path | None = None, bucket: str | None = None) -> None:
     # Most of the export never changes. Positions, names, lookups and zone ids
     # describe where places are and what they are called; the export rewrites
     # them every run, byte for byte identically, and sending them again is pure
-    # waste - about 21 MB and 800 objects a night. Skipping on a matching ETag
+    # waste, night after night. Skipping on a matching ETag
     # also means a re-upload after an interrupted run costs almost nothing.
     # The skip compares bodies, not headers, so an object whose Cache-Control
     # policy changed but whose bytes did not would keep the old header forever.

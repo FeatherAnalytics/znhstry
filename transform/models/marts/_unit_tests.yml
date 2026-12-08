@@ -17,12 +17,8 @@ unit_tests:
     given:
       - input: ref('stg_zones')
         rows:
-          - {zone_id: 1, zone_name: "Agrees",    region_id: 10, country_id: 100, control_state: 1,
-             latitude: 0.0, longitude: 0.0, legion_count: 0, swarm_count: 0, faceless_count: 0,
-             total_count: 0, observed_at: null, captured_at: null}
-          - {zone_id: 2, zone_name: "Disagrees", region_id: 20, country_id: 100, control_state: 1,
-             latitude: 0.0, longitude: 0.0, legion_count: 0, swarm_count: 0, faceless_count: 0,
-             total_count: 0, observed_at: null, captured_at: null}
+          - {zone_id: 1, zone_name: "Agrees",    region_id: 10, country_id: 100, latitude: 0.0, longitude: 0.0}
+          - {zone_id: 2, zone_name: "Disagrees", region_id: 20, country_id: 100, latitude: 0.0, longitude: 0.0}
       - input: ref('stg_regions')
         rows:
           - {region_id: 10, country_id: 100, region_name: "Right Place"}
@@ -30,9 +26,6 @@ unit_tests:
       - input: ref('stg_countries')
         rows:
           - {country_id: 100, country_name: "Realland", country_code: "RL"}
-      - input: ref('stg_factions')
-        rows:
-          - {faction_id: 1, faction_name: "legion"}
     expect:
       rows:
         - {zone_id: 1, country_name: "Realland", region_name: "Right Place"}
@@ -45,7 +38,7 @@ unit_tests:
       has one row at that observation, its launches summed across both players and its
       rate taken over the gap between the faction's own observations, the same gap the
       Atlantis page divides by.
-    model: fct_atlantis_faction_hourly
+    model: fct_atlantis_faction_interval
     given:
       - input: ref('stg_atlantis_leaderboard')
         rows:

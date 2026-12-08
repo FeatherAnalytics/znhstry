@@ -39,7 +39,7 @@ from pathlib import Path
 import httpx
 import polars as pl
 
-from . import config
+from . import atomic, config
 from .schema import CHANGELOG_DTYPES, EVENT_KEY, ZONE_DTYPES, conform
 
 log = logging.getLogger(__name__)
@@ -92,9 +92,7 @@ def _download(client: httpx.Client, url: str, dest: Path) -> int:
         raise RuntimeError(f"{dest.name}: got a web page, not a file - {head!r}")
 
     dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dest.with_suffix(dest.suffix + ".tmp")
-    tmp.write_bytes(body)
-    tmp.replace(dest)
+    atomic.write_bytes(dest, body)
     return len(body)
 
 
@@ -268,7 +266,7 @@ def plan_slots(today: date | None = None, source: Path | None = None) -> list[in
 # A year partition is the natural grain instead: an append rewrites the current year and
 # nothing else, DuckDB prunes whole files from the directory name, and 16 files is a
 # layout a person can look at. Rows sort by `(ZoneId, LastUpdateDateUtc)` within a
-# partition, which is both a total order - the key is unique across all 9.88M rows - and
+# partition, which is both a total order - the key is unique across every row - and
 # the order that compresses, since it puts each zone's trajectory together.
 
 
@@ -279,9 +277,7 @@ def partition_path(year: int) -> Path:
 def _write_partition(df: pl.DataFrame, year: int) -> None:
     path = partition_path(year)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    df.sort(EVENT_KEY).write_parquet(tmp, compression="zstd")
-    tmp.replace(path)
+    atomic.write_parquet(df.sort(EVENT_KEY), path)
 
 
 def merge(events: pl.DataFrame) -> dict[int, int]:
@@ -318,10 +314,10 @@ def merge(events: pl.DataFrame) -> dict[int, int]:
 # The same daily CSV that carries the day's events also carries a complete `zones` row
 # for every zone it mentions - name, position, country, region, current counts. So the
 # current-state table is maintained by upsert from the file already in hand, and the
-# 16-request nightly re-pull of all 2.68M zones goes away with it.
+# 16-request nightly re-pull of every zone goes away with it.
 #
 # One file, not the old 200k-id chunks. That chunking sized SQL queries, and an upsert
-# touching ~3,000 scattered zones rewrote every chunk anyway.
+# touching a few thousand scattered zones rewrote every chunk anyway.
 
 ZONES_PATH_NAME = "zones.parquet"
 
@@ -378,9 +374,7 @@ def merge_zones(incoming: pl.DataFrame) -> tuple[int, int]:
     )
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    merged.write_parquet(tmp, compression="zstd")
-    tmp.replace(path)
+    atomic.write_parquet(merged, path)
 
     new_zones = merged.height - before
     log.info("zones: %s rows (+%s new)", f"{merged.height:,}", f"{new_zones:,}")
@@ -410,9 +404,7 @@ def ingest_lookups() -> None:
         df = conform(pl.read_csv(paths[source], infer_schema_length=None), dtypes)
         out = config.RAW / "lookups" / f"{name}.parquet"
         out.parent.mkdir(parents=True, exist_ok=True)
-        tmp = out.with_name(out.name + ".tmp")
-        df.write_parquet(tmp, compression="zstd")
-        tmp.replace(out)
+        atomic.write_parquet(df, out)
         log.info("lookups: %s - %s rows", name, f"{df.height:,}")
 
 

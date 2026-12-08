@@ -1,4 +1,4 @@
-"""Collect the portal's seven top-level leaderboards once a week: rank, player, faction and value.
+"""Collect the portal's seven top-level leaderboards every night: rank, player, faction and value.
 
 Each row carries ten hidden numbers (`DataCol0`..`DataCol9`). One is the value the page
 shows; the other nine are decoys computed from it, and an inline script picks which column
@@ -11,8 +11,10 @@ to show, differently on every load. Two independent methods find the real column
   `int32(k*v)`, `round(v*p)`) are built from the real value alone, so it is the one member
   of that family the multiples fit.
 
-A board is stored only when both agree on every row. Otherwise it is skipped and the run
-fails, so a changed page is noticed instead of stored wrong. Only these seven boards are
+A board is stored only when both agree on every row. Otherwise it is skipped, and the run
+fails once any board has gone `STALE_AFTER` without a reading: the portal errors often
+enough that one bad night is normal, and a changed page still shows up within the week
+instead of being stored wrong. Only these seven boards are
 read; the country and region leaderboards are never fetched. See
 `thoughts/shared/leaderboard-numbers-design.md` for how the decoys were worked out.
 """
@@ -22,13 +24,13 @@ from __future__ import annotations
 import logging
 import re
 import time
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from urllib.parse import unquote
 
 import polars as pl
 from bs4 import BeautifulSoup
 
-from . import config, profiles
+from . import atomic, config, profiles
 
 log = logging.getLogger(__name__)
 
@@ -55,6 +57,7 @@ ENTRIES_SCHEMA = {
 }
 WORLD_SCHEMA = {"date": pl.Date, "total_zones": pl.Int64, "uncaptured_pct": pl.Float64}
 
+STALE_AFTER = timedelta(days=7)
 DATA_COLUMNS = 10
 _INT32 = 2**32
 _SELECTOR = re.compile(
@@ -205,9 +208,7 @@ def read_world_totals(html: str) -> dict:
 def _merge(path, schema: dict, key: list[str], rows: list[dict]) -> None:
     incoming = pl.DataFrame(rows, schema=schema)
     merged = pl.concat([pl.read_parquet(path), incoming]).unique(subset=key, keep="last").sort(key)
-    tmp = path.with_name(path.name + ".tmp")
-    merged.write_parquet(tmp, compression="zstd")
-    tmp.replace(path)
+    atomic.write_parquet(merged, path)
 
 
 def ensure_tables() -> None:
@@ -215,7 +216,7 @@ def ensure_tables() -> None:
     for path, schema in ((ENTRIES_PATH, ENTRIES_SCHEMA), (WORLD_PATH, WORLD_SCHEMA)):
         if not path.exists():
             path.parent.mkdir(parents=True, exist_ok=True)
-            pl.DataFrame(schema=schema).write_parquet(path, compression="zstd")
+            atomic.write_parquet(pl.DataFrame(schema=schema), path)
 
 
 def _collect_board(client, board: str, date) -> tuple[list[dict], dict | None]:
@@ -248,23 +249,34 @@ def _store_boards(client, boards: list[str], date) -> tuple[int, list[str]]:
     return stored, skipped
 
 
-def collect_leaderboards() -> int:
-    """Read all seven boards and store the ones whose two methods agree. Fails if any did not.
+def _latest_readings() -> dict[str, date]:
+    newest = pl.read_parquet(ENTRIES_PATH).group_by("board").agg(pl.col("date").max())
+    return dict(newest.iter_rows())
+
+
+def collect_leaderboards() -> tuple[int, list[str]]:
+    """Read the boards not yet read today and store the ones whose two methods agree.
 
     Every board that fails is tried once more after the rest, again making
     `PROFILE_RETRIES` fetches: the portal can serve its error page for one board while the
-    others load, and the pass at the end gives a passing fault time to clear.
+    others load, and the pass at the end gives a passing fault time to clear. A board
+    still unread is left for tomorrow. Returns the rows stored and the boards that have
+    gone `STALE_AFTER` without a reading, which is what fails the run - after the caller
+    has reported the rows, so a stale board never hides the readings that did land.
     """
     ensure_tables()
-    date = datetime.now(UTC).date()
-    with profiles._client() as client:
-        profiles.login(client)
-        stored, skipped = _store_boards(client, list(BOARDS), date)
-        if skipped:
-            log.info("leaderboards: retrying %s at the end of the run", ", ".join(skipped))
-            time.sleep(config.PROFILE_BACKOFF)
-            retried, skipped = _store_boards(client, skipped, date)
-            stored += retried
-    if skipped:
-        raise SystemExit(f"leaderboards skipped: {', '.join(skipped)}")
-    return stored
+    today = datetime.now(UTC).date()
+    read = _latest_readings()
+    due = [board for board in BOARDS if read.get(board) != today]
+    stored = 0
+    if due:
+        with profiles._client() as client:
+            profiles.login(client)
+            stored, skipped = _store_boards(client, due, today)
+            if skipped:
+                log.info("leaderboards: retrying %s at the end of the run", ", ".join(skipped))
+                time.sleep(config.PROFILE_BACKOFF)
+                stored += _store_boards(client, skipped, today)[0]
+    latest = _latest_readings()
+    stale = [b for b in BOARDS if b not in latest or today - latest[b] > STALE_AFTER]
+    return stored, stale

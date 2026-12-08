@@ -1,6 +1,6 @@
 -- Grain: one row per zone per observation.
 --
--- The event spine for everything downstream. Geography is denormalised on so
+-- The event spine for everything downstream. Geography is denormalized on so
 -- that regional and national rollups don't have to re-join dim_zone.
 select
     e.zone_id,

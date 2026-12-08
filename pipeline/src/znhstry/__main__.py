@@ -70,11 +70,6 @@ def _parser() -> argparse.ArgumentParser:
         help="Upload step only. Send dist/marts to the bucket under marts/ instead of the export.",
     )
     parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Backfill step only. Print targets without fetching.",
-    )
-    parser.add_argument(
         "--limit",
         type=int,
         help="Profiles step only. Players to fetch this run, overriding PROFILES_MAX_PER_RUN.",
@@ -136,18 +131,25 @@ def _run_wayback() -> None:
         raise SystemExit(1)
 
 
+def _run_leaderboards() -> None:
+    rows, stale = leaderboards.collect_leaderboards()
+    _emit(rows=rows)
+    if stale:
+        days = leaderboards.STALE_AFTER.days
+        raise SystemExit(f"leaderboards unread for {days} days: {', '.join(stale)}")
+
+
 _DISPATCH = {
     "export": _run_export,
     "ingest": _run_ingest,
     "battlestats": lambda _: _emit(reports=portal.scrape_battlestats()),
-    "backfill": lambda a: _emit(pages=portal.backfill_players(dry_run=a.dry_run)),
     "atlantis": lambda _: _emit(rows=atlantis.scrape_atlantis()),
     "profiles": lambda a: _emit(profiles=profiles.scrape_profiles(
         limit=a.limit, names=a.names, new_only=a.new_only
     )),
     "seed-names": lambda _: _emit(names=profiles.seed_names()),
     "exchange": lambda _: _emit(rate=depot.scrape_exchange_rate()),
-    "leaderboards": lambda _: _emit(rows=leaderboards.collect_leaderboards()),
+    "leaderboards": lambda _: _run_leaderboards(),
     "wayback": lambda _: _run_wayback(),
     "attribute": lambda _: attribute.attribute_factions(),
     "upload": _run_upload,

@@ -9,7 +9,7 @@ which reports exist is the Most Active Zones page.
 **A daily leaderboard entry, not a record of a fight.** The portal publishes ten reports
 a day - the ten most active zones in the world - so a report means "this zone was among
 the busiest today", which is a far stronger claim than a zone merely having an event.
-Never describe this data as "battles that day": the other ~3,000 zones with activity are
+Never describe this data as "battles that day": the other few thousand zones with activity are
 not absent because they were quiet.
 
 ## Collecting it politely
@@ -24,7 +24,7 @@ rather than invited. Three rules follow, and none of them should be relaxed:
   thousands of pages. It resumes on the next run instead.
 
 A report number that returns nothing is normal, not an error. The BRN range is sparse -
-roughly 61,000 real reports across a span of 131,000 numbers - so misses are logged and
+fewer than half the numbers in the span carry a report - so misses are logged and
 stepped over rather than raised. Because roughly half the range is empty, how far the
 walk has got cannot be read off the reports on disk; `checked_through.txt` records it, or
 a batch of dead numbers is re-walked every night forever.
@@ -32,7 +32,6 @@ a batch of dead numbers is re-walked every night forever.
 
 from __future__ import annotations
 
-import json
 import logging
 import time
 from datetime import UTC, date, datetime
@@ -43,7 +42,7 @@ import httpx
 import polars as pl
 from bs4 import BeautifulSoup
 
-from . import config
+from . import atomic, config
 
 log = logging.getLogger(__name__)
 
@@ -238,9 +237,7 @@ def record_checked(highest: int) -> None:
         return
     path = _checked_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(f"{highest}\n", encoding="utf-8")
-    tmp.replace(path)
+    atomic.write_text(path, f"{highest}\n")
 
 
 def _targets(listed: list[int], have: set[int], checked: int = 0) -> list[int]:
@@ -313,16 +310,18 @@ def scrape_battlestats() -> int:
         log.info("battlestats: %d report number(s) had no report, which is normal", missing)
     if unparsed:
         log.warning("battlestats: %d report(s) fetched but not parsed", unparsed)
-    # Before the merge: a run that fetched nothing usable still made progress through
-    # the range, and that is exactly the run whose progress is otherwise invisible.
+    # Players, then reports, then how far the walk got. The next run picks its targets
+    # from the reports on disk and the checkpoint, so a write that fails part way must
+    # leave the report looking unfetched; any other order strands its players for good.
+    added = 0
+    if rows:
+        if all_player_rows:
+            _merge_player_rows(pl.DataFrame(all_player_rows))
+        added = merge_battlestats(pl.DataFrame(rows))
+    # Also when nothing usable came back: that run still made progress through the
+    # range, and it is exactly the run whose progress is otherwise invisible.
     if reached:
         record_checked(reached)
-    if not rows:
-        return 0
-
-    added = merge_battlestats(pl.DataFrame(rows))
-    if all_player_rows:
-        _merge_player_rows(pl.DataFrame(all_player_rows))
     return added
 
 
@@ -340,9 +339,7 @@ def merge_battlestats(incoming: pl.DataFrame) -> int:
     )
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    merged.write_parquet(tmp, compression="zstd")
-    tmp.replace(path)
+    atomic.write_parquet(merged, path)
 
     added = merged.height - before
     log.info(
@@ -391,7 +388,7 @@ def ensure_players_table() -> None:
     if not paths:
         path = root / f"year={datetime.now().year}" / "rows.parquet"
         path.parent.mkdir(parents=True, exist_ok=True)
-        pl.DataFrame(schema=_PLAYER_SCHEMA).write_parquet(path, compression="zstd")
+        atomic.write_parquet(pl.DataFrame(schema=_PLAYER_SCHEMA), path)
         return
     for path in paths:
         if list(pl.read_parquet_schema(path)) != list(_PLAYER_SCHEMA):
@@ -405,9 +402,7 @@ def _align_to_schema(path: Path) -> None:
     df = df.with_columns(
         pl.lit(None, dtype=_PLAYER_SCHEMA[name]).alias(name) for name in added
     ).select(list(_PLAYER_SCHEMA))
-    tmp = path.with_name(path.name + ".tmp")
-    df.write_parquet(tmp, compression="zstd")
-    tmp.replace(path)
+    atomic.write_parquet(df, path)
     log.info("players: aligned %s/%s, added %s", path.parent.name, path.name, added or "nothing")
 
 
@@ -426,152 +421,6 @@ def _merge_player_rows(incoming: pl.DataFrame) -> None:
             .select(list(_PLAYER_SCHEMA))
         )
 
-        tmp = path.with_name(path.name + ".tmp")
-        merged.write_parquet(tmp, compression="zstd")
-        tmp.replace(path)
+        atomic.write_parquet(merged, path)
 
     log.info("battle players: %d rows written", incoming.height)
-
-
-def _skip_path() -> Path:
-    return config.RAW / "battlestats" / "players" / "skipped.txt"
-
-
-def _read_skipped() -> set[int]:
-    path = _skip_path()
-    if not path.exists():
-        return set()
-    result: set[int] = set()
-    for line in path.read_text(encoding="utf-8").splitlines():
-        parts = line.strip().split()
-        if parts and parts[0].isdigit():
-            result.add(int(parts[0]))
-    return result
-
-
-def _record_skip(brn: int, reason: str) -> None:
-    path = _skip_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "a", encoding="utf-8") as f:
-        f.write(f"{brn} {reason}\n")
-
-
-def _backfill_targets() -> list[int]:
-    raw = pl.read_parquet(
-        config.RAW / "battlestats" / "battlestats.parquet",
-        columns=["Battle Report Number", "Country"],
-    )
-    atlantis_brns = set(
-        raw.filter(pl.col("Country") == "Atlantis")["Battle Report Number"].to_list()
-    )
-
-    have: set[int] = set()
-    root = config.RAW / "battlestats" / "players"
-    for pq in root.rglob("*.parquet"):
-        df = pl.read_parquet(pq, columns=["BattleReportNumber"])
-        have.update(df["BattleReportNumber"].to_list())
-
-    skipped = _read_skipped()
-    return sorted(atlantis_brns - have - skipped, reverse=True)
-
-
-def _write_backfill_state(remaining: int, skipped: int) -> None:
-    have_total = 0
-    root = config.RAW / "battlestats" / "players"
-    for pq in root.rglob("*.parquet"):
-        have_total += pl.read_parquet(pq).height
-
-    targets = _backfill_targets()
-    state = {
-        "remaining": remaining,
-        "skipped": skipped,
-        "fetched_total": have_total,
-        "next_number": max(targets) if targets else 0,
-        "last_run": datetime.now(UTC).isoformat(),
-    }
-    path = root / "backfill_state.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(state), encoding="utf-8")
-    tmp.replace(path)
-
-
-def _backfill_deadline() -> tuple[float, float]:
-    """Seconds until the 5-hour budget or 00:30 UTC, whichever is sooner."""
-    now = datetime.now(UTC)
-    minutes_into_day = now.hour * 60 + now.minute
-    cutoff = (
-        (30 - minutes_into_day) * 60 if minutes_into_day < 30
-        else (24 * 60 + 30 - minutes_into_day) * 60
-    )
-    return min(config.BACKFILL_BUDGET, cutoff), cutoff
-
-
-def backfill_players(dry_run: bool = False) -> int:
-    ensure_players_table()
-    targets = _backfill_targets()
-    skipped_count = len(_read_skipped())
-
-    if dry_run:
-        log.info("backfill dry run: %d targets, first 10: %s", len(targets), targets[:10])
-        return 0
-
-    if not targets:
-        log.info("backfill: nothing to do")
-        _write_backfill_state(0, skipped_count)
-        return 0
-
-    log.info("backfill: %d reports to fetch", len(targets))
-    start = time.monotonic()
-
-    # The nightly shares the battlestats-players concurrency group and must
-    # never wait on history, so a window that would straddle midnight stops
-    # early and resumes at the next one.
-    deadline, cutoff_seconds = _backfill_deadline()
-    log.info(
-        "backfill: deadline %.0f s (budget %d, midnight cutoff %d)",
-        deadline, config.BACKFILL_BUDGET, cutoff_seconds,
-    )
-
-    collected: list[dict[str, Any]] = []
-    fetched = 0
-
-    with _client() as client:
-        for brn in targets:
-            if time.monotonic() - start > deadline:
-                reason = "midnight cutoff" if cutoff_seconds < config.BACKFILL_BUDGET else "budget"
-                log.info("backfill: %s after %d pages", reason, fetched)
-                break
-
-            while datetime.now(UTC).minute == 7:
-                time.sleep(10)
-
-            time.sleep(config.BACKFILL_INTERVAL)
-
-            try:
-                response = client.get(REPORT_URL.format(brn=brn))
-                response.raise_for_status()
-            except httpx.HTTPError as exc:
-                log.warning("backfill: HTTP error at %s (%s); stopping", brn, exc)
-                break
-
-            fetched += 1
-            try:
-                _, player_rows = parse_report(brn, response.text)
-                collected.extend(player_rows)
-            except ReportUnavailable:
-                _record_skip(brn, "unavailable")
-                skipped_count += 1
-                log.debug("backfill: skipped %s (unavailable)", brn)
-            except (ValueError, IndexError, KeyError) as exc:
-                _record_skip(brn, "unparsed")
-                skipped_count += 1
-                log.warning("backfill: skipped %s (%s: %s)", brn, type(exc).__name__, exc)
-
-    if collected:
-        _merge_player_rows(pl.DataFrame(collected))
-
-    remaining = len(_backfill_targets())
-    _write_backfill_state(remaining, skipped_count)
-    log.info("backfill: fetched %d pages, %d remaining", fetched, remaining)
-    return fetched

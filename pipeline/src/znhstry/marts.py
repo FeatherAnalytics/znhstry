@@ -31,7 +31,7 @@ from pathlib import Path
 
 import duckdb
 
-from . import config
+from . import atomic, config
 
 log = logging.getLogger(__name__)
 
@@ -63,7 +63,7 @@ TABLES = (
         "fct_atlantis_player_interval",
         ("tournament_month", "faction", "player_name", "observed_at"),
     ),
-    Table("fct_atlantis_faction_hourly", ("tournament_month", "faction", "observed_at")),
+    Table("fct_atlantis_faction_interval", ("tournament_month", "faction", "observed_at")),
     Table("fct_atlantis_zone_interval", ("tournament_month", "zone", "observed_at")),
     Table("dim_atlantis_tournament", ("tournament_month",)),
     Table("fct_atlantis_payout", ("tournament_month", "faction", "player_name")),
@@ -97,7 +97,7 @@ TABLES = (
     Table("fct_world_totals", ("date",)),
 )
 
-# Rows per row group. ~100 groups over the 9.9M-row event table: small enough that a
+# Rows per row group, sized against the event table: small enough that a
 # country filter reads a few of them, large enough that the footer stays a few KB.
 ROW_GROUP_SIZE = 100_000
 
@@ -291,9 +291,7 @@ def export_marts(out: Path | None = None) -> None:
     # Last, so a reader that finds the manifest finds every file it names. No timestamp:
     # an unchanged warehouse must yield an identical manifest.
     manifest = {"newest_event_date": newest.isoformat(), "tables": tables}
-    tmp = out / (MANIFEST + ".tmp")
-    tmp.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    tmp.replace(out / MANIFEST)
+    atomic.write_text(out / MANIFEST, json.dumps(manifest, indent=2) + "\n")
     log.info("marts complete: %s tables under %s", len(tables), out)
 
 
@@ -318,7 +316,5 @@ def export_live_marts(live: str, out: Path | None = None) -> None:
         con.close()
 
     # Last, so the upload can tell a finished run from one that died part way.
-    tmp = out / (config.LIVE_ENTRIES + ".tmp")
-    tmp.write_text(json.dumps(entries, indent=2) + "\n", encoding="utf-8")
-    tmp.replace(out / config.LIVE_ENTRIES)
+    atomic.write_text(out / config.LIVE_ENTRIES, json.dumps(entries, indent=2) + "\n")
     log.info("live %s marts complete: %s tables under %s", live, len(entries), out)

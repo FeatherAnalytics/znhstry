@@ -5,7 +5,7 @@
  * (uint32), with the point count in the manifest so the split is unambiguous.
  */
 
-import { dataUrl, fetchBytes } from "./data";
+import { fetchBytes, loadJson } from "./format";
 
 export interface BoundaryLayer {
   id: string;
@@ -20,9 +20,7 @@ interface BoundaryManifest {
 }
 
 export async function loadBoundaries(base: string): Promise<BoundaryLayer[]> {
-  const manifest: BoundaryManifest = await (
-    await fetch(dataUrl(`${base}/boundaries.json`))
-  ).json();
+  const manifest = await loadJson<BoundaryManifest>(`${base}/boundaries.json`);
 
   return Promise.all(
     Object.entries(manifest.layers).map(async ([id, entry]) => {

@@ -647,8 +647,7 @@ export default function PrototypePage() {
                   than a chart.
                 </li>
                 <li>
-                  Which of the eleven biggest reports land near the 2017-04-26 range change, now
-                  that <code>config.MISSILE_RANGE_INCREASED</code> pins the date.
+                  Which of the eleven biggest reports land near the 2017-04-26 range change.
                 </li>
                 <li>
                   Faction share against the map&rsquo;s own share of zones held — does launching

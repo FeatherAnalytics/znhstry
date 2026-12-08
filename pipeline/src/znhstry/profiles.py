@@ -39,7 +39,7 @@ import httpx
 import polars as pl
 from bs4 import BeautifulSoup, Tag
 
-from . import config
+from . import atomic, config
 
 log = logging.getLogger(__name__)
 
@@ -372,16 +372,14 @@ def _merge(rows: list[dict]) -> None:
         .unique(subset=KEY, keep="last")
         .sort(KEY)
     )
-    tmp = PATH.with_name(PATH.name + ".tmp")
-    merged.write_parquet(tmp, compression="zstd")
-    tmp.replace(PATH)
+    atomic.write_parquet(merged, PATH)
 
 
 def ensure_table() -> None:
     """An empty file, so dbt's source and the target query resolve before any scrape."""
     if not PATH.exists():
         PATH.parent.mkdir(parents=True, exist_ok=True)
-        pl.DataFrame(schema=SCHEMA).write_parquet(PATH, compression="zstd")
+        atomic.write_parquet(pl.DataFrame(schema=SCHEMA), PATH)
 
 
 def _player_links(html: str) -> set[str]:
@@ -408,9 +406,7 @@ class _Seed:
 
     def save(self) -> None:
         lines = sorted(self.done) + [f"full:{c}" for c in sorted(self.full)]
-        tmp = SEED_DONE_PATH.with_name(SEED_DONE_PATH.name + ".tmp")
-        tmp.write_text("\n".join(lines), encoding="utf-8")
-        tmp.replace(SEED_DONE_PATH)
+        atomic.write_text(SEED_DONE_PATH, "\n".join(lines))
 
 
 def _known() -> set[str]:

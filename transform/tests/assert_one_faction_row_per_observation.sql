@@ -5,6 +5,6 @@ select
     faction,
     observed_at,
     count(*) as rows_at_this_observation
-from {{ ref('fct_atlantis_faction_hourly') }}
+from {{ ref('fct_atlantis_faction_interval') }}
 group by 1, 2, 3
 having count(*) > 1

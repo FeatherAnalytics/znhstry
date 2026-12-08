@@ -39,6 +39,7 @@ import { useCompact } from "@/lib/useCompact";
 import { BottomSheet, type SheetStop } from "@/components/BottomSheet";
 import { chartSpanOf, readModeOf, windowPhrase, type ReadMode, type ViewKey } from "@/lib/windows";
 import { WindowPicker } from "@/components/WindowPicker";
+import { compactNumber } from "@/lib/number";
 import { SiteNav } from "@/components/SiteNav";
 import { FlashpointImpact } from "@/components/FlashpointImpact";
 import { RegionBreakdown } from "@/components/RegionBreakdown";
@@ -68,7 +69,7 @@ const INITIAL_VIEW = { longitude: 8, latitude: 26, zoom: 1.35 };
 // 1000 statute miles, the radius the game itself talks in.
 const NEAR_ME_KM = 1609.344;
 
-// Playback pacing. Fourteen years is about 5,300 days, so 260 days a second
+// Playback pacing. The record is thousands of days long, so 260 days a second
 // walks the whole record in roughly twenty seconds - long enough to watch a
 // front move across a continent, short enough to sit through twice.
 const PLAY_DAYS_PER_SECOND = 260;
@@ -95,7 +96,7 @@ export default function Page() {
   //
   // Current, and the reason is load time as much as framing. It is the only
   // view that needs no display stream at all - `paint/` already answers it - so
-  // the map is complete and correctly coloured after the first tile pass. Day
+  // the map is complete and correctly colored after the first tile pass. Day
   // is a change window, so it forces an anchor plus a year of `display/`, up to
   // 3.16 MB, before the map is right, on every cold visit.
   const [view, setView] = useState<ViewKey>("current");
@@ -414,7 +415,7 @@ export default function Page() {
    * What the *map* dims by: a picked area, or near-me. Never a clicked zone.
    *
    * Clicking a dot is a request to read about it, not to empty the map. Folding
-   * the selection in here dimmed all 2.68M other zones to alpha 26, which at
+   * the selection in here dimmed every other zone to alpha 26, which at
    * world zoom is indistinguishable from them disappearing - you lost the whole
    * picture to look at one point of it.
    */
@@ -499,7 +500,7 @@ export default function Page() {
    * map, which is what makes the two agree by construction. Three precomputed
    * grains answer it; the only approximate one is a circle or a viewport, which
    * no export can name in advance. Computing a chart over an arbitrary subset
-   * on the client instead is what would require all 9.88M events in memory.
+   * on the client instead is what would require the whole event stream in memory.
    */
   useEffect(() => {
     if (!meta || !geometry || !series || !dayBounds) return;
@@ -585,7 +586,7 @@ export default function Page() {
     //          naming a faction long after its last bot has gone.
     //   drawn  zones the window is showing, which is what "moved" means.
     //
-    // Without an area selection none of the three needs a pass over 2.68M zones
+    // Without an area selection none of the three needs a pass over every zone
     // on this thread: the worker counts `held` in the sequential pass it already
     // makes, `drawn` is the `shown` it already reports, and `count` is only ever
     // rendered when there is a selection to be a denominator of. Walking them
@@ -672,7 +673,7 @@ export default function Page() {
         } as Totals,
         // A per-faction zone count is a level and there is no honest delta for it:
         // "which faction gained most zones" is the very thing the map refuses to
-        // colour by, because it makes one vocabulary mean two things.
+        // color by, because it makes one vocabulary mean two things.
         zones: null,
         count: filter ? count : null,
         pending: false,
@@ -816,8 +817,8 @@ export default function Page() {
   /**
    * Playback, paced by the clock rather than by frames.
    *
-   * How long a step takes depends on the machine and on 2.7M dots being
-   * re-coloured, so a fixed days-per-tick would make the whole run last
+   * How long a step takes depends on the machine and on millions of dots being
+   * re-colored, so a fixed days-per-tick would make the whole run last
    * anywhere from twenty seconds to a minute. Reading the real elapsed time
    * keeps the run the same length everywhere.
    *
@@ -1113,7 +1114,7 @@ export default function Page() {
       subtitle={
         approximate
           ? `${focusLabel ?? "Current map bounds"} · to the nearest degree`
-          : (focusLabel ?? `${(meta.scope.active_count / 1e6).toFixed(1)}M played zones`)
+          : (focusLabel ?? `${compactNumber(meta.scope.active_count)} played zones`)
       }
       status={historyStatus}
       onClearFocus={clearFocus}
@@ -1129,8 +1130,10 @@ export default function Page() {
     <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
       {/* Playback lives here, not only in the chart. The chart is inside the
           sheet and only rendered at its tallest stop, which buried the one
-          control worth having over a full-screen map two drags deep. */}
-      <button
+          control worth having over a full-screen map two drags deep. The
+          timelapse bar under the sheet has its own play button and date, so
+          there the sheet shows neither. */}
+      {!timelapse && <button
         onClick={togglePlay}
         aria-label={playing ? "Pause playback" : "Play the history forward"}
         aria-pressed={playing}
@@ -1146,15 +1149,15 @@ export default function Page() {
         }}
       >
         {playing ? "❙❙" : "▶"}
-      </button>
-      <span className="display tabular" style={{ fontSize: 17, whiteSpace: "nowrap" }}>
+      </button>}
+      {!timelapse && <span className="display tabular" style={{ fontSize: 17, whiteSpace: "nowrap" }}>
         {dayToDate(meta.day_epoch, day).toLocaleDateString("en-US", {
           day: "2-digit",
           month: "short",
           year: "numeric",
           timeZone: "UTC",
         })}
-      </span>
+      </span>}
       <span
         className="eyebrow"
         style={{
@@ -1175,8 +1178,7 @@ export default function Page() {
     </div>
   ) : null;
 
-  // The nav sits under the wordmark rather than beside it: at 1280px the header
-  // is already full to the pixel, and stacked it costs no width at all.
+  // The nav sits under the wordmark rather than beside it, where it costs no width.
   const masthead = (
     // On a phone it shares a row with the area picker, so it shrinks and the nav wraps.
     <div style={{ display: "flex", flexDirection: "column", gap: 3, flexShrink: compact ? 1 : 0, minWidth: 0 }}>
@@ -1200,10 +1202,10 @@ export default function Page() {
         style={{
           display: "flex",
           alignItems: "center",
-          gap: compact ? 8 : 14,
+          gap: compact ? 8 : "8px 14px",
           padding: compact ? "8px 0 8px" : "10px 18px",
           borderBottom: "1px solid var(--hairline)",
-          flexWrap: compact ? "wrap" : "nowrap",
+          flexWrap: "wrap",
           flexShrink: 0,
         }}
       >
@@ -1237,16 +1239,29 @@ export default function Page() {
           <>
             {masthead}
             <span className="eyebrow">{meta?.scope.label ?? " "}</span>
-            <div style={{ flex: 1 }} />
-            <WindowPicker
-              view={view}
-              onView={changeView}
-              emptyOnly={emptyOnly}
-              onEmptyOnly={setEmptyOnly}
-              pending={changing && data.shown === null}
-            />
-            {areaPicker}
-            {locateButton}
+            {/* Too narrow for one row, the controls wrap right-aligned; too narrow for the
+                view chips beside the masthead, the whole group drops under it. */}
+            <div
+              style={{
+                flex: "1 1 0",
+                minWidth: "min-content",
+                display: "flex",
+                flexWrap: "wrap",
+                justifyContent: "flex-end",
+                alignItems: "center",
+                gap: "8px 14px",
+              }}
+            >
+              <WindowPicker
+                view={view}
+                onView={changeView}
+                emptyOnly={emptyOnly}
+                onEmptyOnly={setEmptyOnly}
+                pending={changing && data.shown === null}
+              />
+              {areaPicker}
+              {locateButton}
+            </div>
           </>
         )}
       </header>

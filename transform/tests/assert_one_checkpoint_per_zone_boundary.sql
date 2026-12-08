@@ -2,7 +2,7 @@
 --
 -- Regression guard. The first version of fct_zone_checkpoints compared dates
 -- instead of timestamps, which silently dropped every boundary an event
--- landed on -- 19,062 of them. Dropped rows form no group, so counting
+-- landed on. Dropped rows form no group, so counting
 -- duplicates could never see that bug: the test has to start from the rows
 -- that *should* exist. Every zone observed before a boundary must have a
 -- checkpoint at it, so zero rows and duplicates both return here.

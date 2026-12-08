@@ -6,7 +6,7 @@
  * among the most active in the world that day*. Exactly ten on most days.
  *
  * Which is the design problem the ring encoding exists to solve: **ten zones a
- * day against 2.68M**. A one-day mark is not a map, it is a rounding error, so
+ * day against millions**. A one-day mark is not a map, it is a rounding error, so
  * a ring counts appearances over a trailing window instead.
  *
  * The payload is `(idx, day)` and nothing else. Positions come from the geometry
@@ -74,8 +74,8 @@ export async function loadMaz(base: string, entry: MazEntry): Promise<MazData> {
  * How a MAZ is drawn, and why this and not something else.
  *
  * Brightness is appearances in a trailing window - "this is a chronic hotspot",
- * which is what the heavy tail is about: the top zone appears on 1,286 of 4,599
- * covered days. Size is the same count, on its own scale.
+ * which is what the heavy tail is about: the top zone appears on more than a
+ * quarter of the covered days. Size is the same count, on its own scale.
  *
  * Flashing a MAZ on its own day, decaying it over a half-life, and sizing by a
  * consecutive-day streak were all built and compared against this on a real map.
@@ -141,7 +141,7 @@ export function marksFor(data: MazData, day: number, window: number): MazMarks {
   const end = data.dayOffset[until - data.dayMin + 1];
   if (end <= start) return EMPTY;
 
-  // Zone index -> slot in the output arrays. A Map rather than an 11,723-wide
+  // Zone index -> slot in the output arrays. A Map rather than a zone-table-wide
   // array so the cost is the window's size, not the zone table's.
   const slotOf = new Map<number, number>();
   const zoneIdx = new Uint32Array(end - start);

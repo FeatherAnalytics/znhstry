@@ -1,4 +1,4 @@
--- Grain: one row per player per board per weekly collection.
+-- Grain: one row per player per board per collection date.
 select
     board,
     date,

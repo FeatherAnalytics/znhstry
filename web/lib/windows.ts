@@ -12,7 +12,7 @@
  * week, so two of the twelve combinations said the same thing and one of them
  * looked like it was answering a question it wasn't.
  *
- * Colour always means the same thing - the faction with the most bots in the
+ * Color always means the same thing - the faction with the most bots in the
  * zone on the snapshot date. The view only ever decides which zones are drawn.
  */
 

@@ -135,6 +135,7 @@ export async function loadShard(base: string, entry: ShardEntry): Promise<Column
   return decodeColumns(buffer, entry.columns, entry.rows);
 }
 
+/** The one way the viewer fetches JSON from the data origin: cache-stamped, and an error on anything but 200. */
 export async function loadJson<T>(url: string): Promise<T> {
   const response = await fetch(dataUrl(url));
   if (!response.ok) throw new Error(`${response.status} for ${url}`);
@@ -150,7 +151,7 @@ export async function loadJson<T>(url: string): Promise<T> {
  * `paint/` and the whole of `display/` speak this byte, so there is exactly one
  * representation of "what the map shows" and nothing ever converts between two.
  * 0 is an empty zone whoever nominally holds it - with no bots on the ground
- * there is nothing to own, and the map greys it out.
+ * there is nothing to own, and the map draws it as uncaptured.
  */
 export const factionOf = (pk: number): number => pk >> 6;
 export const magnitudeOf = (pk: number): number => pk & 63;

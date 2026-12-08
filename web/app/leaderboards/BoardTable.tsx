@@ -42,11 +42,11 @@ export default function BoardTable({ rows, onPlayerClick }: { rows: Standing[]; 
           <thead>
             <tr>
               <th className="eyebrow tabular" style={{ ...th, textAlign: "right" }}>Rank</th>
-              <th className="eyebrow" style={{ ...th, textAlign: "right" }} title="Places moved since the previous collection">Change</th>
+              <th className="eyebrow" style={{ ...th, textAlign: "right" }} title="Places moved since the previous reading shown">Moved</th>
               <th className="eyebrow" style={{ ...th, textAlign: "left" }}>Player</th>
               <th className="eyebrow" style={{ ...th, textAlign: "left" }}>Faction</th>
               <th className="eyebrow tabular" style={{ ...th, textAlign: "right" }}>Value</th>
-              <th className="eyebrow tabular" style={{ ...th, textAlign: "right" }} title="Change in value since the previous collection">Change</th>
+              <th className="eyebrow tabular" style={{ ...th, textAlign: "right" }} title="Change in value since the previous reading shown">Gained</th>
             </tr>
           </thead>
           <tbody>

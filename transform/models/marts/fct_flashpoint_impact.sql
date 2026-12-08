@@ -9,7 +9,7 @@
 -- `fct_zone_events.total_delta` is already the step against that zone's own previous
 -- observation, computed once in `int_zone_events`, so summing it over any window is the
 -- net change across that window and dormant zones carry forward for free. The changelog
--- is sparse by design -- 504,410 zones last changed in 2019 or earlier -- so anything
+-- is sparse by design -- about a third of ever-active zones last changed in 2019 or earlier -- so anything
 -- that reads a day with no row as a zero has discarded a third of the map.
 --
 -- **`zones_moving` is not decoration.** It is how a reader tells "the neighborhood was

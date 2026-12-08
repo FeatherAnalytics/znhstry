@@ -1,7 +1,7 @@
 -- The curated flashpoints, as seeded.
 --
 -- A seed rather than a source, and deliberately so: these were found by querying the
--- whole 9.9M-event record and reading the answers, which is not something a model can
+-- whole event record and reading the answers, which is not something a model can
 -- rediscover. Keeping them in version control is what makes the export reproducible and
 -- adding one a one-line diff.
 --

@@ -10,7 +10,7 @@
   --legion: #ff4d4d;
   --swarm: #22d07e;
   --faceless: #9b6dff;
-  --dormant: #4a5568;
+  --dormant: #0bb1d5;
 
   --gold: #f5c542;
   --silver: #c3cbd8;
@@ -301,7 +301,7 @@ input[type="date"]:focus-visible {
 .site-nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 10px;
+  gap: 0 10px;
   font-size: 10px;
   letter-spacing: 0.18em;
   text-transform: uppercase;
@@ -311,6 +311,8 @@ input[type="date"]:focus-visible {
   color: var(--text-dim);
   text-decoration: none;
   white-space: nowrap;
+  /* 13 px of text is too small a target; the padding makes it 25. */
+  padding: 6px 0;
 }
 
 .site-nav a:hover,

@@ -1,6 +1,7 @@
 "use client";
 
 import { EMPHASIS, EMPHASIS_ALL, type EmphasisKey } from "@/lib/emphasis";
+import { compactNumber } from "@/lib/number";
 
 // Alphabetical, so the reading order does not imply a ranking.
 const FACTIONS = [
@@ -25,12 +26,12 @@ export interface Totals {
  * thinly or one zone deeply.
  *
  * "Leads" and never "controls" - the faction here is whoever has the most bots
- * standing, which is what the map colours by. `control_state` keeps naming
+ * standing, which is what the map colors by. `control_state` keeps naming
  * whoever captured a zone last long after their last bot has gone, and counting
  * that reports every zone ever taken as currently held.
  *
  * Null while the panel is reporting change: a per-faction zone count is a level,
- * and "which faction gained most zones" is the thing the map refuses to colour
+ * and "which faction gained most zones" is the thing the map refuses to color
  * by, because it makes one vocabulary mean two things.
  */
 export interface FactionZones {
@@ -112,12 +113,6 @@ interface Props {
 
 const FACTION_NAMES = ["Uncaptured", "Legion", "Swarm", "Faceless"];
 
-export function compactNumber(value: number): string {
-  if (value >= 1e9) return `${(value / 1e9).toFixed(2)}B`;
-  if (value >= 1e6) return `${(value / 1e6).toFixed(1)}M`;
-  if (value >= 1e3) return `${(value / 1e3).toFixed(0)}K`;
-  return String(value);
-}
 
 /**
  * Every figure in the panel, in full.
@@ -217,7 +212,7 @@ function Row({
           className="tabular"
           style={{ marginLeft: 15, marginTop: 1, color: "var(--text-dim)", fontSize: 11 }}
         >
-          {zones} zones
+          {zones} {zones === "1" ? "zone" : "zones"}
         </div>
       )}
       {bar}
@@ -314,7 +309,7 @@ export function StatsPanel({
           })}
         </div>
       )}
-      {/* Every zone in the selection, the 1.09M never played included: they are
+      {/* Every zone in the selection, the never-played ones included: they are
           real places and part of the world the rows below break down. */}
       <div style={{ color: "var(--text-dim)", fontSize: 11 }}>
         {changeLabel ? (
@@ -394,7 +389,7 @@ export function StatsPanel({
               bots
             </div>
           )}
-          {/* Two kinds of nothing, matching the two shades of grey on the map. No
+          {/* Two kinds of nothing, matching the two strengths of blue on the map. No
               bot figure: there is nothing standing in either of them. */}
           <Row
             label="Empty"

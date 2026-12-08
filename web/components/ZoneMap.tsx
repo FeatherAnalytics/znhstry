@@ -29,7 +29,7 @@ const FACTION_VARS = ["--dormant", "--legion", "--swarm", "--faceless"] as const
  * Four RGB triples, flat: faction `f` is bytes `f * 3` onwards.
  *
  * Flat and typed rather than `number[][]` because the fill loop below reads it
- * up to 1.6M times a frame, and every element of an array-of-arrays is a boxed
+ * once per played zone per frame, and every element of an array-of-arrays is a boxed
  * pointer chase where a Uint8Array is a byte load.
  */
 function readFactionColors(): Uint8Array {
@@ -89,7 +89,7 @@ export interface ZoneMapProps {
    * `all` — the whole world: empty zones always, held ones per the change window.
    * `empty` — zones holding nothing, and nothing else.
    *
-   * There is no "hide the empty ones" state. Hiding the 1.09M never played plus
+   * There is no "hide the empty ones" state. Hiding the zones never played plus
    * everything fought down to nothing removed most of the map to answer a
    * question nobody had; the useful question is the opposite one, "where is
    * there nothing", and that is what `empty` shows.
@@ -156,10 +156,10 @@ export function ZoneMap({
   const colors = useRef(new Uint8Array(geometry.size * 4));
   const radii = useRef(new Float32Array(geometry.size));
 
-  // The 1,087,356 zones never played in fourteen years. Their colour and radius
+  // The zones never played in fourteen years. Their color and radius
   // cannot change with the date - they are empty in every frame of every year -
   // so they are built once and left alone, instead of being walked and
-  // re-uploaded 2.68M-at-a-time on every step of a timelapse.
+  // re-uploaded with everything else on every step of a timelapse.
   const terrainPoints = useRef(new Float32Array(geometry.size * 2));
   const terrainColors = useRef(new Uint8Array(geometry.size * 4));
   const terrainToSlot = useRef(new Int32Array(geometry.size));
@@ -167,7 +167,7 @@ export function ZoneMap({
 
   /**
    * Radius for every magnitude bucket, so the loop below reads a byte-indexed
-   * table instead of calling a method 1.6M times a frame.
+   * table instead of calling a method once per played zone per frame.
    *
    * `pk` carries six bits of magnitude, so 64 entries is the whole domain and
    * the table is exact rather than an approximation of the function it replaces.
@@ -187,14 +187,14 @@ export function ZoneMap({
    * **Membership is the played world, not what the view is showing**, and that
    * is the whole point. A list compacted to what is currently drawn has to be
    * rebuilt whenever a single zone appears or disappears, which is every day of
-   * a timelapse - 1,595,089 rows written to answer a change of 3,251. Fixing
+   * a timelapse - well over a million rows written to answer a change of a few thousand. Fixing
    * membership to something the date cannot alter makes a date a patch of the
    * rows that actually moved.
    *
    * Zones the view is not showing keep their row at radius 0 and alpha 0. That
    * is not free - it is what compacting was introduced to avoid - so see
    * the pick logic below for how a pick is kept honest, and the terrain layer for
-   * the 1,087,356 zones that stay out of here entirely.
+   * the never-played zones that stay out of here entirely.
    */
   const membership = useMemo(() => {
     const { everActiveBySlot, count } = geometry;
@@ -223,7 +223,7 @@ export function ZoneMap({
 
   // Binary attributes rather than accessor functions. deck.gl calls an
   // accessor once per object per update, which is fine for 144k zones and far
-  // too slow at 2.7M -- filling typed arrays directly keeps a global scrub
+  // too slow at millions -- filling typed arrays directly keeps a global scrub
   // interactive.
   //
   // Filled during render, not in an effect: the layer below is constructed
@@ -238,7 +238,7 @@ export function ZoneMap({
   //
   // **A date only patches the rows whose bytes changed.** Everything else
   // depends on the view, not the day, so anything but a new date rewrites the
-  // lot. Measured over a timelapse: 3,251 rows move per day against 1,595,089.
+  // lot. Measured over a timelapse: a few thousand rows move per day against well over a million.
   const shadowPk = useRef(new Uint8Array(0));
   const shadowVisible = useRef(new Uint8Array(0));
   const shadowKey = useRef("");
@@ -320,10 +320,10 @@ export function ZoneMap({
 
       // A category the reader has not asked for is context. It is pushed further
       // down than a zone outside a picked area, and the asked-for one is pushed up,
-      // because the categories overlap on the same dots: telling an isolated grey
-      // from a dimmed grey needs the gap to be wide at both ends.
+      // because the categories overlap on the same dots: telling an isolated blue
+      // from a dimmed blue needs the gap to be wide at both ends.
       //
-      // An empty zone is grey whoever nominally holds it, so it answers to the
+      // An empty zone is blue whoever nominally holds it, so it answers to the
       // empty bit rather than to its faction bits.
       const off = (emphasis & (1 << (magnitude === 0 ? 0 : pk >> 6))) === 0;
       const lit = isolating && !off && !muted;
@@ -339,7 +339,7 @@ export function ZoneMap({
         colorArray[o + 1] = palette[rgb + 1];
         colorArray[o + 2] = palette[rgb + 2];
         // 4, not the 26 a picked area uses. The categories are wildly unequal -
-        // 33,861 empty zones against 1.6M held ones - so a dimmed majority still
+        // empty zones are a few percent of the held ones - so a dimmed majority still
         // sums to more color than the isolated minority unless it goes most of the
         // way out. It stays above zero so the shape of the world is still there.
         colorArray[o + 3] = off ? 4 : muted ? 26 : lit ? 255 : 215;
@@ -347,14 +347,13 @@ export function ZoneMap({
         // capped in pixels. Color carries who holds a zone; size stays quiet.
         radiusArray[r] = off || muted ? 300 : radiusFor[magnitude];
       } else {
-        // An empty zone is grey whoever nominally holds it: with no bots there
+        // An empty zone is blue whoever nominally holds it: with no bots there
         // is nothing to own, and coloring it by faction overstates control.
         // This branch is only ever a zone that has been played and fought down
         // to nothing - part of the story. One never touched in fourteen years
         // is terrain, and is drawn by the layer below.
         //
-        // Grey against a dark basemap has the least headroom of anything here, so
-        // isolating it takes the alpha most of the way up and grows the dot: at
+        // Isolating it takes the alpha most of the way up and grows the dot: at
         // 110 it is deliberately quiet, which is exactly wrong once it is the
         // subject.
         colorArray[o] = palette[0];
@@ -423,7 +422,7 @@ export function ZoneMap({
    *
    * deck.gl treats a new `data` object as new data. These are object literals,
    * so writing them inline hands it a fresh one on *every* render and it
-   * re-uploads 43 MB of positions, colours and radii each time - including on
+   * re-uploads 43 MB of positions, colors and radii each time - including on
    * renders that changed nothing it draws, such as a parent re-rendering for an
    * overlay. That capped playback at about eleven frames a second no matter what
    * else was going on.
@@ -528,7 +527,7 @@ export function ZoneMap({
       pickable: false,
     }),
     // Under the played world, always. Loading terrain in a second pass once put
-    // every grey dot on top of every coloured one; here the order is explicit
+    // every empty dot on top of every colored one; here the order is explicit
     // and cannot drift.
     new ScatterplotLayer({
       id: "terrain",
@@ -656,7 +655,7 @@ export function ZoneMap({
         const user = !!(is?.isDragging || is?.isPanning || is?.isZooming || is?.isRotating);
         onViewStateChange(vs, user);
         // Bounds are pushed to a callback that writes a ref rather than React
-        // state: panning must not rebuild a 9.87M-event series every frame.
+        // state: panning must not rebuild a series over the whole event stream every frame.
         const view = new WebMercatorViewport({
           ...vs,
           width: canvasSize.width,

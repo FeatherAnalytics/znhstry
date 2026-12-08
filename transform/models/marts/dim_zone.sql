@@ -10,15 +10,7 @@ select
     r.region_name,
     z.country_id,
     c.country_name,
-    c.country_code,
-    z.control_state    as current_control_state,
-    f.faction_name     as current_holder,
-    z.legion_count     as current_legion_count,
-    z.swarm_count      as current_swarm_count,
-    z.faceless_count   as current_faceless_count,
-    z.total_count      as current_total_count,
-    z.observed_at      as last_observed_at,
-    z.captured_at      as last_captured_at
+    c.country_code
 from {{ ref('stg_zones') }} z
 -- region_id alone, which is what the game itself joins on. QONQR's own site reports
 -- 1,890 zones in West Pomeranian Voivodeship and 198 in Northwest Territories, and
@@ -37,4 +29,3 @@ from {{ ref('stg_zones') }} z
 -- presenting regions as a partition of a country has to say so.
 left join {{ ref('stg_regions') }}   r on r.region_id  = z.region_id
 left join {{ ref('stg_countries') }} c on c.country_id = z.country_id
-left join {{ ref('stg_factions') }}  f on f.faction_id = z.control_state

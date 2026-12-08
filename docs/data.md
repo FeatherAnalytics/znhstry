@@ -2,8 +2,8 @@
 
 ## Where the data comes from
 
-QONQR publishes its own data to a public Dropbox folder. That is the only live source.
-Link list: `pipeline/src/znhstry/dropbox_links.txt`. Full data dictionary:
+QONQR publishes its own zone data to a public Dropbox folder; the portal pages in the table below are read as well.
+Link list: `pipeline/src/znhstry/dropbox_links.txt`.
 The column reference is in `pipeline/src/znhstry/schema.py` (dtypes) and the CSV headers themselves.
 
 | | What | Cadence |
@@ -13,7 +13,7 @@ The column reference is in `pipeline/src/znhstry/schema.py` (dtypes) and the CSV
 | `portal.qonqr.com` | battle reports, one HTML page per report | ten a day |
 | `portal.qonqr.com/Atlantis` | the monthly tournament leaderboard and zone counts | every 5 minutes, tournament days only |
 | `portal.qonqr.com/Player/Details` | player level, faction, status, current rank, start date (Private) and 45 medal flags; login-only, one page per player | four batches a day (`player-refresh.yml`), 175 per batch, queued by `profiles._targets` |
-| `portal.qonqr.com/Leaderboard/*` | the seven top-level boards' rank, player, faction and value, plus the World page's Total Zones and Uncaptured; login-only | weekly at 00:02 UTC Sunday (`leaderboards.yml`); a board that fails is retried once after the rest, then the run fails red |
+| `portal.qonqr.com/Leaderboard/*` | the seven top-level boards' rank, player, faction and value, plus the World page's Total Zones and Uncaptured; login-only | nightly; a board that fails is retried once after the rest and otherwise left for the next night, and the run fails red only when a board has gone seven days unread |
 | `portal.qonqr.com/Leaderboard/Country/*`, `/Region/*` | player names only, a one-time seed (`seed-names`) for the profile queue; never their numbers | once |
 | `portal.qonqr.com/Depot/Exchange` | the day's cube-to-Qredit exchange rate; login-only | nightly, before the warehouse build; skipped without the `QONQR_*` secrets |
 | `neon-ninja/QONQR_zonedata` | `exchange_rates.csv`, backfills for dates we did not read ourselves (2023-10-16 onward); only missing dates are added, and it has agreed with every date we read | by hand, when the nightly has missed days |
@@ -60,8 +60,8 @@ numbers it does not already have. A normal run costs one index page and stops.
   of crawling thousands of pages at once. Do not raise it to "just get caught up".
 - **Most Active Zones only names today's ten.** Reports from a missed day appear on no
   index anywhere, so the span between what we hold and what is listed is walked by number.
-- **A report number with no report is normal.** ~61k real reports span a range of ~131k
-  numbers, so misses are counted and stepped over, never raised. Because roughly half the
+- **A report number with no report is normal.** Real reports are sparse across their number
+  range, so misses are counted and stepped over, never raised. Because roughly half the
   range is empty, the walk's progress cannot be read off the reports on disk —
   `data/raw/battlestats/checked_through.txt` records the highest number actually asked
   for, or a batch of dead numbers is re-walked every night forever.
@@ -81,7 +81,7 @@ numbers it does not already have. A normal run costs one index page and stops.
   row faction and compare against `Legion/Swarm/Faceless Total Launches`. Reports scraped
   near their battle date match exactly; old ones put launches under factions the header
   says never launched at all.
-- **Every report's player list is in `battlestats.parquet` as one string; the per-player rows under `battlestats/players/` cover mostly tournament reports.** The backfill walks tournament reports only, so 690 of the 46,680 regular reports have per-player rows. `stg_battle_players` reads the rows where they exist and unpacks the string for the rest (groups of five: rank, name, launches, bots killed, bots lost), and `fct_battle_player` publishes every player in every report. Faction and badges exist only on the per-player rows, so they are null for most regular reports. The profile queue reads names from the string too; reading the rows alone missed thousands of regular-report players.
+- **Every report's player list is in `battlestats.parquet` as one string; the per-player rows under `battlestats/players/` cover mostly tournament reports.** The one-time backfill walked tournament reports only, so few regular reports have per-player rows. `stg_battle_players` reads the rows where they exist and unpacks the string for the rest (groups of five: rank, name, launches, bots killed, bots lost), and `fct_battle_player` publishes every player in every report. Faction and badges exist only on the per-player rows, so they are null for most regular reports. The profile queue reads names from the string too; reading the rows alone missed thousands of regular-report players.
 - The parser builds column names from the page's own stat labels and each cell's CSS
   class, which is what makes new rows land in the seeded history's exact 77 columns.
   `pipeline/tests/test_portal.py` pins that contract against a real saved page.
@@ -112,7 +112,7 @@ cannot turn into a five-minute scrape between tournaments.
 
 **A Cloudflare Worker dispatches the Atlantis workflow, because GitHub's scheduler does not.**
 GitHub's cron skipped the Atlantis schedule outright for hours at a time and runs the nightly
-about five hours late; Cloudflare cron triggers fire on time. `trigger/` is a Worker whose
+hours late; Cloudflare cron triggers fire on time. `trigger/` is a Worker whose
 `scheduled` handler calls `workflow_dispatch` on `atlantis.yml` every five minutes (:02, :07, … :57) when a collection is due and on `nightly.yml`
 at 00:45 UTC, deployed by `deploy-trigger.yml`. On the :07 tick at 03, 09, 15 and 21 UTC it also starts `player-refresh.yml`; every dispatch is attempted before any failure is raised. The nightly keeps its own `schedule:`
 as the fallback. Atlantis has none: GitHub cannot hold a five-minute cadence, and in November 2026 its half-hourly fallback fired 22 of 288 ticks and covered nothing the Worker missed. A Worker that stops dispatching leaves no red run, so `atlantis-watchdog.yml` is the alarm: hourly on days 1 to 8, on GitHub's own scheduler so it does not depend on Cloudflare, it fails when `next_run_at` is more than twenty minutes in the past. That covers a dead Worker, a refused dispatch and failing collection runs alike. The Worker also throws when a dispatch or the state read fails, which marks the invocation failed in its cron log. `next_run_at` is the next five-minute boundary after a collection, so a second run inside the same five minutes reads `run=false` — a true no-op. The nightly's `plan_slots` asks only for missing days, but "Collect battle reports" can open the publish gate when new reports arrived, so a doubled nightly republishes in that case — harmless, not a no-op. The Worker's `GITHUB_TOKEN` is a fine-grained token with Actions:
@@ -132,7 +132,7 @@ in `tournaments/` is parsed from it and is null on every row written during the 
 forced run after the final pull writes only the tournaments row, so it backfills the winner
 without recording the post-tournament board as part of the battle.
 
-**A player can drop off the board and return, and that is ordinary play.** `fct_atlantis_player_interval` then has one interval spanning the whole absence, and all of the launches made across it land on the observation where the player returns. `fct_atlantis_faction_hourly` keeps one row per observation with `minutes` taken from the faction's own observations, so its rate divides by the same gap the Atlantis page uses. `launches_total` is a sum over whoever is on the board, so it dips when a player leaves and jumps by their whole count on return; `launches_gained` is the steadier series. `fct_atlantis_payout` covers the last observation only, so a player absent from it has no payout row.
+**A player can drop off the board and return, and that is ordinary play.** `fct_atlantis_player_interval` then has one interval spanning the whole absence, and all of the launches made across it land on the observation where the player returns. `fct_atlantis_faction_interval` keeps one row per observation with `minutes` taken from the faction's own observations, so its rate divides by the same gap the Atlantis page uses. `launches_total` is a sum over whoever is on the board, so it dips when a player leaves and jumps by their whole count on return; `launches_gained` is the steadier series. `fct_atlantis_payout` covers the last observation only, so a player absent from it has no payout row.
 
 **Launch counts reset to zero each month, and a player can appear under more than one
 faction in a month.** That is why faction is in the leaderboard key. Rank is not stored; it
@@ -157,12 +157,12 @@ on its formation zones, not from position.
 
 ### Atlantis marts
 
-Nine marts built from the staging views above, plus five derived-history marts from battle reports and zone names. All materialized as tables.
+Marts built from the staging views above, plus derived-history marts from battle reports and zone names. All materialized as tables.
 
 | | Grain | Sort key |
 |---|---|---|
 | `fct_atlantis_player_interval` | player + faction + pair of consecutive observations | `(tournament_month, faction, player_name, observed_at)` |
-| `fct_atlantis_faction_hourly` | faction + observation with at least one interval | `(tournament_month, faction, observed_at)` |
+| `fct_atlantis_faction_interval` | faction + observation with at least one interval | `(tournament_month, faction, observed_at)` |
 | `fct_atlantis_zone_interval` | zone + pair of consecutive observations | `(tournament_month, zone, observed_at)` |
 | `dim_atlantis_tournament` | one row per tournament month | `(tournament_month)` |
 | `fct_atlantis_payout` | player + faction at the last observation | `(tournament_month, faction, player_name)` |
@@ -193,15 +193,16 @@ Nine marts built from the staging views above, plus five derived-history marts f
   it is pre-release testing — 11 scattered events from 2012-05-19 to 07-29, plus the 29
   backfill sentinel rows dated 2010-01-01 — so "All time" means the life of the game
   rather than the life of the table. The cut is one `zone_events` view that every export
-  query reads instead of `fct_zone_events`; there are 12 such queries and filtering each
-  would drift. The warehouse keeps the full record, so this is reversible.
-  Cost: 40 events across 40 zones, 7 of which stop counting as ever-played.
+  query reads instead of `fct_zone_events`; filtering each query on its own
+  would drift. The view re-dates the pre-release rows to the release rather than dropping
+  them, so the bots they carry are the record's opening balance. The warehouse keeps the
+  full record, so this is reversible.
 - **`changelog` is a sparse event stream.** A row exists only when a zone's counts or
-  control state changed. ~10M events and growing, ~2,000–3,100 a day.
-- **Carry-forward is the core modelling problem.** 504,410 zones (32% of those ever active)
-  last changed in 2019 or earlier. Any time-window slice that ignores older events loses
+  control state changed.
+- **Carry-forward is the core modeling problem.** A large share of ever-active zones
+  last changed years ago. Any time-window slice that ignores older events loses
   their state entirely.
-- **Pre-2012 rows are backfill sentinels.** 1,449,170 of them, of which only **29** carry
+- **Pre-2012 rows are backfill sentinels.** Only **29** of them carry
   any bots. Everything else is genuinely zero, so pre-first-event state is treated as zero.
   Those 29 live in `changelog/year=2010/` and are the whole of the starting state.
 - **Before late 2018 the changelog is a thin stream of first sightings, not the game's
@@ -230,10 +231,10 @@ Nine marts built from the staging views above, plus five derived-history marts f
   "captured". Not recoverable: the ring reaches back 31 days and these are 2014–2017 slots.
 - **2019's gap is a collection artifact, and battlestats proves it**: 337,859 events vs
   627,035 in 2018 and 1,438,855 in 2020 — but **5,159 battle reports in 2019**, flat against
-  every neighbouring year. A second, independent source says the game was busy and the
+  every neighboring year. A second, independent source says the game was busy and the
   collection was not. Annotate the gap in any continuous time series; never interpolate it.
-- **Only 1,595,086 of 2,682,442 zones have ever changed.** The rest are real places that
-  have never been played, and the viewer draws them as faint grey terrain, so the export
+- **A large share of zones have never changed.** They are real places that
+  have never been played, and the viewer draws them as faint terrain, so the export
   carries all of them (`active_only = False`). They ride in the geometry tiles and never
   appear in the display stream or an event shard.
 - **`zones.*Delta` columns are useless to us** — they span the gap between the two most
@@ -288,10 +289,10 @@ Nine marts built from the staging views above, plus five derived-history marts f
 - **`battlestats` column names contain spaces** and need backticks.
   `Country = 'Atlantis'` marks **tournament** zones — see below. Not test data.
 - **Battlestats is a daily leaderboard, not a log of every fight.** QONQR publishes a fixed
-  number of reports a day from its Most Active Zones page: exactly 10 on 3,451 of the 4,598
+  number of reports a day from its Most Active Zones page: exactly 10 on most
   covered days, 27–29 on most of the rest. A row means *this zone was among the most active
-  in the world that day* — never relabel it "battles that day", which would imply the other
-  ~3,000 active zones were quiet. No zone is reported twice in a day, so battle grain and
+  in the world that day* — never relabel it "battles that day", which would imply every other
+  active zone was quiet. No zone is reported twice in a day, so battle grain and
   zone-day grain coincide. Coverage starts 2014-01-01, eighteen months after release.
 - **`players` counts faction-player pairs, not people.** A player who launched for two
   factions in the same zone on the same day is counted once under each, so the header
@@ -305,11 +306,8 @@ Nine marts built from the staging views above, plus five derived-history marts f
   pushes the other way: the faction columns and the header agree with each other, and it is
   the distinct-handle count that comes out lower.
 
-  Unverifiable from what we collect. The per-player list is a packed string on the report
-  page that ingest does not unpack, so nothing in `data/raw` holds the names to count.
-  See `thoughts/future-features.md`.
-- **Atlantis is the tournament world, and its reports are real.** 15,837 of the 61,517, over
-  2,812 tournament zones from 2014-06-06 onward, and they carry the heaviest fighting in
+- **Atlantis is the tournament world, and its reports are real.** They run
+  from 2014-06-06 onward, and they carry the heaviest fighting in
   the game — a median 36 active players against 6 for a mapped zone. Do not treat them as
   test or tutorial data.
 
@@ -318,18 +316,16 @@ Nine marts built from the staging views above, plus five derived-history marts f
   Faceless) rather than a place, and `Zone Name` is a player handle. None of them join
   `dim_zone` and none have coordinates.
 
-  The negative id is the discriminator — exact and total, all 15,837 have one and no other
+  The negative id is the discriminator — exact and total, every one has it and no other
   report does, guarded by `tests/assert_tournament_zones_are_negative_ids.sql`.
   `fct_zone_battles` excludes them because it is a geographic model with nowhere to draw
   them, **not** because they are noise. Anything counting all battle reports reads
   `stg_battlestats`.
-- Per-player data (`battlestats_players.csv`, `player_details.csv`) exists only in the
-  community scrape and is not collected here.
 
 ### changelog does not perfectly reconcile to zones
 
 Cumulative deltas from `changelog` land slightly above the `zones` table. The gap comes
-from **~1,429 zones (0.09%)** whose last event disagrees with their `zones` row, always
+from **a small number of zones (under 0.1%)** whose last event disagrees with their `zones` row, always
 with the event higher. Both come from the same daily CSV, so this is the game's own drift
 rather than a mirror's two-step import, and it is expected to persist.
 
@@ -345,11 +341,11 @@ against a threshold, because thresholds on upstream drift are brittle.
 
 ## Leaderboards
 
-**The seven top-level boards are collected once a week, at the end of the QONQR week.** World, Bot Kills, Captures, Zone Leads, Harvest, Recruit and Ordnance: 50 players on World, 500 on the others (Recruit runs longer, because ties share a rank). `world` is the player's bots deployed right now and `zone_leads` the zones they lead right now, so both can fall; the other five are lifetime counters. The country and region leaderboards are never read for their numbers.
+**The seven top-level boards are collected every night.** The portal errors on these pages often, so the aim is at least one reading of each board a week; the page shows each week at its newest reading. World, Bot Kills, Captures, Zone Leads, Harvest, Recruit and Ordnance: 50 players on World, 500 on the others (Recruit runs longer, because ties share a rank). `world` is the player's bots deployed right now and `zone_leads` the zones they lead right now, so both can fall; the other five are lifetime counters. The country and region leaderboards are never read for their numbers.
 
-**Every row hides ten numbers and shows one.** The other nine are decoys computed from the real value: offset copies (`v + c`), exact copies, integer multiples (`k·v`, including 32-bit overflow, which is where negative numbers come from), rounded fractions (`v·p`), one mirrored (`C − v`) and noise. An inline script picks which column to show, differently on every load. `leaderboards.py` finds the real column two independent ways, both without running JavaScript: from the script's fixed template (`selector_index`), and from the decoys alone (`structural_values`: the real value and its offset copies differ by constants, and the multiplied decoys fit only the real one). A board is stored only when both agree on every row; otherwise it is skipped and the run fails red. Ranking order alone cannot do it, because five to eight of the ten columns are rank-ordered.
+**Every row hides ten numbers and shows one.** The other nine are decoys computed from the real value: offset copies (`v + c`), exact copies, integer multiples (`k·v`, including 32-bit overflow, which is where negative numbers come from), rounded fractions (`v·p`), one mirrored (`C − v`) and noise. An inline script picks which column to show, differently on every load. `leaderboards.py` finds the real column two independent ways, both without running JavaScript: from the script's fixed template (`selector_index`), and from the decoys alone (`structural_values`: the real value and its offset copies differ by constants, and the multiplied decoys fit only the real one). A board is stored only when both agree on every row; otherwise it is skipped, and the run fails red once a board has gone seven days without a stored reading. Ranking order alone cannot do it, because five to eight of the ten columns are rank-ordered.
 
-**`date` is the collection's UTC date and `most_recent` marks each board's latest collection.** It is per board, so a board skipped one week keeps its previous collection as its latest. The full working, including what the owner confirmed against the page, is in `thoughts/shared/leaderboard-numbers-design.md`.
+**`date` is the collection's UTC date and `most_recent` marks each board's latest collection.** It is per board, so a board the portal failed to serve keeps its previous collection as its latest.
 
 ## Player profiles
 
@@ -366,7 +362,7 @@ against a threshold, because thresholds on upstream drift are brittle.
 
 Fallen players are never fetched again.
 
-At ~19,400 names and four batches a day (~700), a full pass takes about 28 days.
+At four batches a day, a full pass takes about four weeks.
 
 **The refresh runs on its own, not in the nightly.** `player-refresh.yml` is one batch: restore, fetch up to 175, rebuild the player models, publish the `players` set of marts (`fct_player_profile`, `dim_player`) by patching only their manifest entries, and archive `players/`. The trigger Worker starts it on the Atlantis cron's :07 tick at 03, 09, 15 and 21 UTC, so it adds no cron trigger (the Workers Free plan allows five per account). It has no GitHub `schedule:` fallback: a doubled batch fetches 175 more profiles instead of doing nothing. The publish, build and archive steps run even when the fetch fails or times out, so a partial batch is kept. It and the by-name workflow share the `players` concurrency group, and a full `archive` skips `players/` (`OWNED_PREFIXES`), so the nightly never pushes its older restored copy over a batch's.
 
@@ -374,7 +370,7 @@ At ~19,400 names and four batches a day (~700), a full pass takes about 28 days.
 
 **`profiles --new-only` fetches every never-fetched name and stops**, for a catch-up after new names arrive; without it the run fills its cap with refreshes once the new names run out.
 
-**One player or a few can be fetched at once by name:** `profiles --names "a, b"`, or the "Fetch player profiles by name" workflow, which also republishes the marts and archives the file. Names are checked before any request (letters, digits, `_ . -`, at most 50).
+**One player or a few can be fetched at once by name:** `profiles --names "a, b"`, or the `names` input of the "Player refresh batch" workflow, which also republishes the marts and archives the file. Names are checked before any request (letters, digits, `_ . -`, at most 50).
 
 **The signed-in account is fetched from `/Player`.** Its `/Player/Details` page redirects to its own-account view, which nests the card differently, lists unearned medals as progress panels and shows no status line. The parser finds the card by its Level heading and reads only earned medals, so one parser serves both layouts, and the account whose name is `QONQR_USERNAME` gets status `Retired` (`SELF_STATUS`, set by the owner). Any other profile request that lands on a different page than it asked for is recorded as unavailable rather than parsed.
 

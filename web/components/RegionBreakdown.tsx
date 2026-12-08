@@ -22,7 +22,7 @@
 import { useMemo } from "react";
 import type { ZoneGeometry, ZoneDisplay } from "@/lib/geometry";
 import type { Lookups } from "@/lib/data";
-import { compactNumber } from "./StatsPanel";
+import { compactNumber } from "@/lib/number";
 
 const FACTION_COLORS = ["var(--dormant)", "var(--legion)", "var(--swarm)", "var(--faceless)"];
 

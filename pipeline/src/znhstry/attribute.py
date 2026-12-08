@@ -25,7 +25,7 @@ from typing import Any
 
 import polars as pl
 
-from . import config
+from . import atomic, config
 from .schema import ATLANTIS_PLAYER_FACTION_DTYPES, ATLANTIS_PLAYER_FACTION_KEY
 
 log = logging.getLogger(__name__)
@@ -395,9 +395,7 @@ def attribute_factions() -> None:
 
 def _atomic_write_parquet(df: pl.DataFrame, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    df.write_parquet(tmp, compression="zstd")
-    tmp.replace(path)
+    atomic.write_parquet(df, path)
 
 
 def _write_results(results: list[dict[str, Any]], path: Path) -> None:

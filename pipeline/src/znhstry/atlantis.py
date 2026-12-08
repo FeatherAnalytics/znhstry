@@ -35,7 +35,7 @@ from typing import Any
 import polars as pl
 from bs4 import BeautifulSoup, Tag
 
-from . import config
+from . import atomic, config
 from .portal import _client, _number
 from .schema import (
     ATLANTIS_LEADERBOARD_DTYPES,
@@ -421,9 +421,7 @@ def _merge(
         .sort(list(key))
     )
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    merged.write_parquet(tmp, compression="zstd")
-    tmp.replace(path)
+    atomic.write_parquet(merged, path)
     return merged.height - before
 
 
@@ -485,9 +483,7 @@ def _stamp(moment: datetime) -> str:
 def _write_state(state: dict[str, Any]) -> None:
     path = _state_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
-    tmp.replace(path)
+    atomic.write_text(path, json.dumps(state, indent=2) + "\n")
 
 
 def _observed_at(date_header: str | None) -> datetime:

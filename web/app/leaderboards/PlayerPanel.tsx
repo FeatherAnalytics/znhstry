@@ -13,7 +13,7 @@ function rankChangeText(latest: Standing | null): string {
   return latest?.rankChange ? signed(latest.rankChange) : "—";
 }
 
-function BoardRow({ history: { board, latest } }: { history: BoardHistory }) {
+function BoardRow({ history: { board, latest, asOf, since } }: { history: BoardHistory }) {
   const dim: CSSProperties = { ...cell, textAlign: "right", color: "var(--text-dim)" };
   const right: CSSProperties = { ...cell, textAlign: "right" };
   return (
@@ -23,6 +23,7 @@ function BoardRow({ history: { board, latest } }: { history: BoardHistory }) {
       <td className="tabular" style={dim}>{rankChangeText(latest)}</td>
       <td className="tabular" style={right}>{latest ? latest.value.toLocaleString("en-US") : "—"}</td>
       <td className="tabular" style={dim}>{latest?.valueChange ? signed(latest.valueChange) : "—"}</td>
+      <td className="tabular" style={dim}>{formatDay(asOf)}{since ? `, since ${formatDay(since)}` : ""}</td>
     </tr>
   );
 }
@@ -69,9 +70,10 @@ export default function PlayerPanel({ data, playerKey, onClose }: Props) {
             <tr>
               <th className="eyebrow" style={{ ...cell, textAlign: "left" }}>Board</th>
               <th className="eyebrow tabular" style={{ ...cell, textAlign: "right" }}>Rank</th>
-              <th className="eyebrow tabular" style={{ ...cell, textAlign: "right" }}>Change</th>
+              <th className="eyebrow tabular" style={{ ...cell, textAlign: "right" }}>Moved</th>
               <th className="eyebrow tabular" style={{ ...cell, textAlign: "right" }}>Value</th>
-              <th className="eyebrow tabular" style={{ ...cell, textAlign: "right" }}>Change</th>
+              <th className="eyebrow tabular" style={{ ...cell, textAlign: "right" }}>Gained</th>
+              <th className="eyebrow tabular" style={{ ...cell, textAlign: "right" }}>As of</th>
             </tr>
           </thead>
           <tbody>

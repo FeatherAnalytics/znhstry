@@ -1,11 +1,11 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { Fragment, type CSSProperties, type ReactNode } from "react";
 import { MultiSeries } from "@/components/charts/MultiSeries";
 import { factionColor } from "../atlantis/lib";
 import { playerChartItems, sharedScale, type ChartScale, type Podium } from "../atlantis/AllTime";
 import { BOARDS, boardDates, formatDay, playerHistory, type LeaderboardsPayload } from "../leaderboards/lib";
-import MazMap from "./MazMap";
 import {
   atlantisTotals,
   battleTotals,
@@ -17,6 +17,9 @@ import {
   type BattleTotals,
   type Player,
 } from "./lib";
+
+// deck.gl is most of this page's JavaScript and the map sits at the bottom of it.
+const MazMap = dynamic(() => import("./MazMap"), { ssr: false });
 
 export interface Selected {
   player: Player;
@@ -178,11 +181,9 @@ export function Overview({ players }: { players: Selected[] }) {
 export function Leaderboards({ players, data }: { players: Selected[]; data: LeaderboardsPayload }) {
   const histories = players.map(({ player }) => new Map(playerHistory(data, player.name.toLowerCase()).map((h) => [h.board, h])));
   const boards = BOARDS.filter((b) => histories.some((h) => h.has(b.key)));
-  const latest = data.dates[data.dates.length - 1];
   if (boards.length === 0) return <Section title="Leaderboards">{dim("Not listed on any of the seven leaderboards.")}</Section>;
   return (
     <Section title="Leaderboards">
-      <div style={{ color: "var(--text-dim)", marginBottom: 8 }}>At each board&apos;s latest collection{latest ? `, ${formatDay(latest)}` : ""}.</div>
       <div style={{ overflowX: "auto" }}>
         <table style={{ borderCollapse: "collapse", fontSize: 12 }}>
           <thead>
@@ -203,7 +204,9 @@ export function Leaderboards({ players, data }: { players: Selected[]; data: Lea
           <tbody>
             {boards.map((b) => (
               <tr key={b.key}>
-                <td style={{ ...cell, color: "var(--text-dim)" }}>{b.subtitle ? `${b.label} (${b.subtitle.toLowerCase()})` : b.label}</td>
+                <td style={{ ...cell, color: "var(--text-dim)" }}>
+                  {b.subtitle ? `${b.label} (${b.subtitle.toLowerCase()})` : b.label}, {formatDay(histories.find((h) => h.has(b.key))!.get(b.key)!.asOf)}
+                </td>
                 {histories.map((h, i) => {
                   const s = h.get(b.key)?.latest;
                   return (

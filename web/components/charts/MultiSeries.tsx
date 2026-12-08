@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useChartPointer } from "./useChartPointer";
+import { compactNumber } from "@/lib/number";
 
 export interface Series {
   label: string;
@@ -62,14 +63,6 @@ export function utcMidnights(from: number, to: number): number[] {
 
 export const MIDNIGHT_LINE = { stroke: "var(--text-dim)", strokeWidth: 1, opacity: 0.3 } as const;
 
-const compact = (n: number): string =>
-  n < 0
-    ? `-${compact(-n)}`
-    : n >= 1_000_000
-      ? `${(n / 1_000_000).toFixed(1)}M`
-      : n >= 1_000
-        ? `${(n / 1_000).toFixed(n < 10_000 ? 1 : 0)}k`
-        : `${Math.round(n)}`;
 
 export function MultiSeries(props: Props) {
   const { x, series, title, subtitle, labelOf, height = 200, unit = "", signed = false } = props;
@@ -166,7 +159,7 @@ export function MultiSeries(props: Props) {
               fill="var(--text-dim)"
               className="tabular"
             >
-              {compact(t)}
+              {compactNumber(t)}
             </text>
           </g>
         ))}
@@ -247,7 +240,7 @@ export function MultiSeries(props: Props) {
               />
               <span style={{ color: "var(--text-dim)" }}>{s.label}</span>
               <span style={{ color: "var(--text)" }}>
-                {v !== null ? `${compact(v)}${unit}` : "—"}
+                {v !== null ? `${compactNumber(v)}${unit}` : "—"}
               </span>
             </span>
           );

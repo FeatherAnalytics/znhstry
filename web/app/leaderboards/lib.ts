@@ -1,4 +1,6 @@
-/** `leaderboards.json.br`, written by `_export_leaderboards`: every weekly collection of the seven top-level boards, positional to keep it small. */
+import { loadJson } from "@/lib/format";
+
+/** `leaderboards.json.br`, written by `_export_leaderboards`: each of the seven top-level boards at its newest reading of every week, positional to keep it small. */
 export interface LeaderboardsPayload {
   dates: string[];
   factions: string[];
@@ -20,10 +22,8 @@ export const BOARDS: { key: string; label: string; subtitle?: string }[] = [
   { key: "ordnance", label: "Ordnance" },
 ];
 
-export async function fetchLeaderboards(base: string): Promise<LeaderboardsPayload> {
-  const res = await fetch(`${base}/leaderboards.json.br`);
-  if (!res.ok) throw new Error(`leaderboards: ${res.status}`);
-  return res.json();
+export function fetchLeaderboards(base: string): Promise<LeaderboardsPayload> {
+  return loadJson(`${base}/leaderboards.json.br`);
 }
 
 export interface Standing {
@@ -31,7 +31,7 @@ export interface Standing {
   faction: string | null;
   rank: number;
   value: number;
-  /** Positive when the player moved up; null when they were not on the previous collection. */
+  /** Positive when the player moved up; null when they were not on the previous reading. */
   rankChange: number | null;
   valueChange: number | null;
   isNew: boolean;
@@ -42,7 +42,7 @@ export function boardDates(data: LeaderboardsPayload, board: string): number[] {
   return [...new Set((data.entries[board] ?? []).map((e) => e[0]))].sort((a, b) => a - b);
 }
 
-/** One board's standings at one collection, with the changes since the board's previous collection. */
+/** One board's standings at one reading, with the changes since the board's previous reading in the file. */
 export function standings(data: LeaderboardsPayload, board: string, dateIndex: number): Standing[] {
   const rows = data.entries[board] ?? [];
   const dates = boardDates(data, board);
@@ -70,6 +70,9 @@ export interface BoardHistory {
   /** One point per collection of this board, oldest first; null where the player was not listed. */
   values: (number | null)[];
   latest: Standing | null;
+  /** The board's newest reading, and the one its changes are measured from. */
+  asOf: string;
+  since: string | null;
 }
 
 /** Everything the boards say about one player, by board. */
@@ -85,6 +88,8 @@ export function playerHistory(data: LeaderboardsPayload, playerKey: string): Boa
       board: key,
       values: dates.map((d) => mine.get(d)?.[3] ?? null),
       latest: mine.has(last) ? standings(data, key, last).find((s) => s.name === data.players[player][0]) ?? null : null,
+      asOf: data.dates[last],
+      since: dates.length > 1 ? data.dates[dates[dates.length - 2]] : null,
     }];
   });
 }

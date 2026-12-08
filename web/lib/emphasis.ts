@@ -8,7 +8,7 @@
  *
  * The faction bits are `1 << faction`, which is the arithmetic the fill loop
  * already does on `pk`, so the panel and the map cannot disagree about which bit
- * means which dot. An empty zone is grey whoever nominally holds it, so it
+ * means which dot. An empty zone is blue whoever nominally holds it, so it
  * answers to `empty` rather than to a faction bit - and a zone never played in
  * fourteen years is terrain, drawn by its own layer, so it has a bit of its own.
  */

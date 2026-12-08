@@ -1,7 +1,7 @@
 /**
  * Exact per-faction counts, for one zone at a time.
  *
- * All 9.88M events, cut by zone rather than by date, so settling the pointer on
+ * Every event, cut by zone rather than by date, so settling the pointer on
  * a dot fetches one ~35 KB block instead of the lot. Nothing on the map needs
  * them — the display stream draws every frame — so none of this is on the load
  * path.
@@ -12,6 +12,7 @@
 
 import { decodeColumns, fetchBytes, type ColumnSpec, type Columns } from "./format";
 import type { HistorySeries } from "./series";
+import { once } from "./once";
 
 export interface ZoneHistoryMeta {
   path: string;
@@ -49,24 +50,14 @@ export function zoneBlock(
   idx: number,
 ): Promise<Columns> | null {
   const block = blockOf(meta, idx);
-  const existing = blocks.get(block);
-  if (existing) return existing;
-
   const entry = meta.blocks.find(([id]) => id === block);
   if (!entry) return null; // a block of pure terrain has no history file
 
-  const promise = fetchBytes(
-    `${base}/${meta.path}/${String(block).padStart(4, "0")}.bin.br`,
-  ).then((buffer) => decodeColumns(buffer, meta.columns, entry[1]));
-  blocks.set(block, promise);
-  // A rejection cached here is a block of 4096 zones whose exact counts stop
-  // being available for the rest of the session, and it fails quietly - the
-  // hover falls back to the bucketed estimate and nothing says why. Drop it so
-  // the next hover retries; callers already in flight keep this promise.
-  promise.catch(() => {
-    if (blocks.get(block) === promise) blocks.delete(block);
-  });
-  return promise;
+  return once(blocks, block, () =>
+    fetchBytes(`${base}/${meta.path}/${String(block).padStart(4, "0")}.bin.br`).then((buffer) =>
+      decodeColumns(buffer, meta.columns, entry[1]),
+    ),
+  );
 }
 
 /** Row range for one zone in a block ordered by idx. */

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { dayToDate } from "@/lib/data";
 import type { HistorySeries } from "@/lib/series";
 import { windowDays, windowPhrase, type WindowKey } from "@/lib/windows";
+import { compactNumber } from "@/lib/number";
 
 /**
  * What the chart is counting.
@@ -40,14 +41,6 @@ interface Props {
 const CHART_HEIGHT = 104;
 const Y_GUTTER = 52;
 
-function compactNumber(value: number): string {
-  const sign = value < 0 ? "-" : "";
-  const v = Math.abs(value);
-  if (v >= 1e9) return `${sign}${(v / 1e9).toFixed(2)}B`;
-  if (v >= 1e6) return `${sign}${(v / 1e6).toFixed(1)}M`;
-  if (v >= 1e3) return `${sign}${(v / 1e3).toFixed(0)}K`;
-  return `${sign}${Math.round(v)}`;
-}
 
 /** Largest of 1/2/5 x 10^n at or below the ideal spacing. */
 function niceStep(peak: number, target: number): number {

@@ -7,7 +7,6 @@ import { FACTIONS as FACTION_DEFS, PLACEMENT_GOLD, PLACEMENT_SILVER, PLACEMENT_B
 import {
   factionColor,
   factionHex,
-  compact,
   mergedTournaments,
   STALE_DATA_NOTICE,
   type AtlantisIndex,
@@ -15,6 +14,7 @@ import {
   type AllTimePlayer,
   type FactionAllTime,
 } from "./lib";
+import { compactNumber } from "@/lib/number";
 
 interface Props {
   index: AtlantisIndex;
@@ -144,7 +144,7 @@ function LineChart(props: LineChartProps) {
     <div style={{ marginBottom: 12 }} ref={containerRef}>
       <div className="eyebrow" style={{ fontSize: 10, marginBottom: 4 }}>{label}</div>
       <div style={{ position: "relative" }}>
-        <span className="tabular" style={{ position: "absolute", top: 0, left: 0, fontSize: 8, color: "var(--text-dim)" }}>{compact(maxV)}</span>
+        <span className="tabular" style={{ position: "absolute", top: 0, left: 0, fontSize: 9, color: "var(--text-dim)" }}>{compactNumber(maxV)}</span>
         <svg width={w} height={height} style={{ display: "block" }} {...handlers}>
           {FACTIONS.map(f => {
             const { segments, singles } = buildSegments(data, getVal, f, step, ph, maxV);
@@ -178,7 +178,7 @@ function LineChart(props: LineChartProps) {
             <span style={{ fontWeight: 600 }}>{data[hover.index].month}</span>
             {FACTIONS.map(f => {
               const v = getVal(data[hover.index], f, hover.index);
-              return v != null ? <span key={f} style={{ marginLeft: 8, color: factionHex(f) }}>{compact(v)}</span> : null;
+              return v != null ? <span key={f} style={{ marginLeft: 8, color: factionHex(f) }}>{compactNumber(v)}</span> : null;
             })}
           </>
         ) : null}
@@ -365,14 +365,14 @@ function FactionHistogram({ data, field, label, perDay, bins }: { data: FM[]; fi
         <div style={{ display: "flex", gap: 1 }}>
           {Array.from({ length: bucketCount }, (_, i) => (
             <div key={i} style={{ flex: 1, textAlign: "center" }}>
-              {i % 2 === 0 ? <span className="tabular" style={{ fontSize: 7, color: "var(--text-dim)" }}>{i}</span> : null}
+              {i % 2 === 0 ? <span className="tabular" style={{ fontSize: 9, color: "var(--text-dim)" }}>{i}</span> : null}
             </div>
           ))}
         </div>
       ) : (
         <div style={{ display: "flex", position: "relative" }}>
           {Array.from({ length: bucketCount + 1 }, (_, i) => (
-            <span key={i} className="tabular" style={{ position: "absolute", left: `${(i / bucketCount) * 100}%`, transform: "translateX(-50%)", fontSize: 7, color: "var(--text-dim)" }}>{compact(min + i * step)}</span>
+            <span key={i} className="tabular" style={{ position: "absolute", left: `${(i / bucketCount) * 100}%`, transform: "translateX(-50%)", fontSize: 9, color: "var(--text-dim)" }}>{compactNumber(min + i * step)}</span>
           ))}
           <div style={{ height: 12 }} />
         </div>
@@ -380,7 +380,7 @@ function FactionHistogram({ data, field, label, perDay, bins }: { data: FM[]; fi
       <div style={readoutStyle}>
         {hoverIdx != null ? (
           <>
-            <span style={{ fontWeight: 600 }}>{isZones ? hoverIdx : `${compact(min + hoverIdx * step)}–${compact(min + (hoverIdx + 1) * step)}`}</span>
+            <span style={{ fontWeight: 600 }}>{isZones ? hoverIdx : `${compactNumber(min + hoverIdx * step)}–${compactNumber(min + (hoverIdx + 1) * step)}`}</span>
             {FACTIONS.map(f => {
               const c = buckets[f][hoverIdx];
               return c > 0 ? <span key={f} style={{ marginLeft: 8, color: factionHex(f) }}>{c}</span> : null;
@@ -449,7 +449,7 @@ function GroupedBars({ data, xField, yFn, label, xLabel }: GroupedBarsProps) {
               })}
             </div>
             <span className="tabular" style={{ fontSize: 9, color: "var(--text-dim)" }}>{x}</span>
-            <span className="tabular" style={{ fontSize: 7, color: "var(--text-dim)" }}>n={ns[x]}</span>
+            <span className="tabular" style={{ fontSize: 9, color: "var(--text-dim)" }}>n={ns[x]}</span>
           </div>
         ))}
       </div>
@@ -461,7 +461,7 @@ function GroupedBars({ data, xField, yFn, label, xLabel }: GroupedBarsProps) {
             <span style={{ marginLeft: 6 }}>n={ns[xVals[hoverIdx]]}</span>
             {FACTIONS.map(f => {
               const m = means[xVals[hoverIdx]][f];
-              return m != null ? <span key={f} style={{ marginLeft: 8, color: factionHex(f) }}>{compact(m)}</span> : null;
+              return m != null ? <span key={f} style={{ marginLeft: 8, color: factionHex(f) }}>{compactNumber(m)}</span> : null;
             })}
           </>
         ) : null}
@@ -518,8 +518,8 @@ function StandingsTable({ factions, tournaments }: { factions: Record<string, Fa
                   ))}
                 </span>
               </td>
-              <td className="tabular" style={{ ...cellStyle, textAlign: "right" }}>{compact(factions[f]?.launches ?? 0)}</td>
-              <td className="tabular" style={{ ...cellStyle, textAlign: "right" }}>{compact(poolQredits[f] ?? 0)}</td>
+              <td className="tabular" style={{ ...cellStyle, textAlign: "right" }}>{compactNumber(factions[f]?.launches ?? 0)}</td>
+              <td className="tabular" style={{ ...cellStyle, textAlign: "right" }}>{compactNumber(poolQredits[f] ?? 0)}</td>
             </tr>
           ))}
         </tbody>

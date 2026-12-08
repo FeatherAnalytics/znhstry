@@ -5,11 +5,11 @@ import type { TournamentView } from "./Dashboard";
 import {
   factionColor,
   formatDate,
-  compact,
   FACTION_ORDER,
   type DerivedMonthPayload,
   type DerivedTournamentSummary,
 } from "./lib";
+import { compactNumber } from "@/lib/number";
 
 interface Props {
   month: DerivedMonthPayload;
@@ -42,7 +42,7 @@ function Placements({ month, tournament }: Props) {
             <span style={{ width: 10, height: 10, borderRadius: 2, background: factionColor(faction) }} />
             <span style={{ fontWeight: 600 }}>{faction}</span>
             <span className="tabular" style={{ color: "var(--text-dim)" }}>
-              {zones} zones · {compact(pool)} qredits
+              {zones} zones · {compactNumber(pool)} qredits
             </span>
             {i > 0 && tieNote ? (
               <span style={{ color: "var(--text-dim)", fontSize: 10 }}>{tieNote}</span>
@@ -95,9 +95,9 @@ function ZonesTable({ month }: { month: DerivedMonthPayload }) {
                   {z.position ?? "—"}
                 </td>
                 <td style={cellStyle}>{z.name}</td>
-                <td className="tabular" style={{ ...cellStyle, textAlign: "right" }}>{compact(z.legion)}</td>
-                <td className="tabular" style={{ ...cellStyle, textAlign: "right" }}>{compact(z.swarm)}</td>
-                <td className="tabular" style={{ ...cellStyle, textAlign: "right" }}>{compact(z.faceless)}</td>
+                <td className="tabular" style={{ ...cellStyle, textAlign: "right" }}>{compactNumber(z.legion)}</td>
+                <td className="tabular" style={{ ...cellStyle, textAlign: "right" }}>{compactNumber(z.swarm)}</td>
+                <td className="tabular" style={{ ...cellStyle, textAlign: "right" }}>{compactNumber(z.faceless)}</td>
                 <td style={{ ...cellStyle, color: z.holder ? factionColor(z.holder) : "var(--text-dim)" }}>
                   {z.holder ?? "—"}
                 </td>
@@ -176,7 +176,7 @@ function PlayersTable({ month }: { month: DerivedMonthPayload }) {
                     <td className="tabular" style={{ ...cellStyle, textAlign: "right" }}>{p.bots_lost.toLocaleString("en-US")}</td>
                     <td className="tabular" style={{ ...cellStyle, textAlign: "right" }}>{p.reports}</td>
                     <td className="tabular" style={{ ...cellStyle, textAlign: "right" }}>
-                      {p.qredits_estimate !== null ? compact(p.qredits_estimate) : "—"}
+                      {p.qredits_estimate !== null ? compactNumber(p.qredits_estimate) : "—"}
                     </td>
                   </tr>,
                 );

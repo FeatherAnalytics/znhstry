@@ -9,13 +9,13 @@ headings, and prose. The slug is for the repo, URL, and package only.
 
 **This repo is self-contained.** It reads QONQR's own published data and nothing else — no
 third-party mirror, no other repository, no server that belongs to a person rather than the
-game — with two exceptions: the Internet Archive's cached copies of QONQR's own Atlantis page, which are that page verbatim rather than a mirror's reprocessing, and backfills of the daily exchange rate from `neon-ninja/QONQR_zonedata` for dates we did not read ourselves, tagged `source = 'neon-ninja'` and never overriding a portal read. Live collection, including the login-only portal pages, stays QONQR's own. See "Where the data comes from".
+game — with two exceptions: the Internet Archive's cached copies of QONQR's own Atlantis page, which are that page verbatim rather than a mirror's reprocessing, and backfills of the daily exchange rate from `neon-ninja/QONQR_zonedata` for dates we did not read ourselves, tagged `source = 'neon-ninja'` and never overriding a portal read. Live collection, including the login-only portal pages, stays QONQR's own. See [docs/data.md](docs/data.md).
 
 ## Tech Stack
 
-- **Python** 3.13+, managed by `uv`. Type hints on functions. Lint with `ruff`.
+- **Python** 3.13+, managed by `uv`. Type hints on functions. Lint with `uv run ruff check src tests`.
 - **Ingest**: `httpx` + `polars` -> Parquet in `data/raw/`.
-- **Transform**: dbt-duckdb in `transform/`. `uv run dbt build` takes ~25 s. Run `dbt ls` for current model and test counts.
+- **Transform**: dbt-duckdb in `transform/`. Run `dbt ls` for current model and test counts.
 - **Export**: `pipeline/` slices the marts into static binaries under `dist/data/global/`.
 - **Web**: Next.js static export + deck.gl, in `web/`.
 - **Hosting**: the site at `znhstry.com` as Cloudflare Workers static assets (`wrangler.jsonc`),
@@ -29,15 +29,15 @@ The refresh chain is these steps, in order — exporting without rebuilding the 
 cd pipeline  && uv run python -m znhstry ingest       # read the day's slot from Dropbox
 cd pipeline  && uv run python -m znhstry battlestats  # scrape any new battle reports
 cd pipeline  && uv run python -m znhstry attribute    # attribute factions to battle-report players
-cd transform && uv run dbt build                      # rebuild the marts (~25 s)
-cd pipeline  && uv run python -m znhstry export       # rebuild dist/data (~3 min threaded)
+cd transform && uv run dbt build                      # rebuild the marts
+cd pipeline  && uv run python -m znhstry export       # rebuild dist/data (a few minutes)
 cd pipeline  && uv run python -m znhstry upload       # push changed objects to R2
 cd pipeline  && uv run python -m znhstry marts        # write the marts as Parquet to dist/marts
 cd pipeline  && uv run python -m znhstry upload --marts  # push them to R2 under marts/
 cd pipeline  && uv run python -m znhstry archive      # push data/raw to R2 under raw/
 ```
 
-**The nightly is started at 00:45 UTC by a Cloudflare Worker in `trigger/`, the Atlantis job every five minutes (:02, :07, … :57) by the same Worker while a tournament runs, a player-refresh batch on the :07 tick at 03, 09, 15 and 21 UTC, and the weekly leaderboards on the 00:02 UTC tick on Sundays, the end of the QONQR week.** The Worker reads `raw/atlantis/state.json` and dispatches Atlantis only when `next_run_at` has passed, so the weeks between tournaments produce no workflow runs; `atlantis.yml` has no `schedule:` of its own, so `atlantis-watchdog.yml` runs hourly on days 1–8 and fails red when a collection is more than twenty minutes overdue. The nightly's `schedule:` stays as a fallback; GitHub has been firing the 02:30 cron around 07:20. The Atlantis gate makes a doubled run a no-op; the nightly's doubled run republishes when new battle reports arrived, which is harmless.
+**The nightly is started at 00:45 UTC by a Cloudflare Worker in `trigger/`, the Atlantis job every five minutes (:02, :07, … :57) by the same Worker while a tournament runs, and a player-refresh batch on the :07 tick at 03, 09, 15 and 21 UTC.** The Worker reads `raw/atlantis/state.json` and dispatches Atlantis only when `next_run_at` has passed, so the weeks between tournaments produce no workflow runs; `atlantis.yml` has no `schedule:` of its own, so `atlantis-watchdog.yml` runs hourly on days 1–8 and fails red when a collection is more than twenty minutes overdue. The nightly's `schedule:` stays as a fallback; GitHub has been firing the 02:30 cron around 07:20. The Atlantis gate makes a doubled run a no-op; the nightly's doubled run republishes when new battle reports arrived, which is harmless.
 
 Other steps:
 
@@ -46,17 +46,16 @@ cd pipeline
 uv run python -m znhstry restore          # pull data/raw back from R2 — first step on a clone, no key needed
 uv run python -m znhstry atlantis         # pull the tournament page if a tournament is running
 uv run python -m znhstry profiles         # fetch up to 175 player profiles in queue order (login-only; QONQR_USERNAME/PASSWORD); one player-refresh batch
-uv run python -m znhstry profiles --names "a, b"  # fetch named players now; also the "Fetch player profiles by name" workflow
+uv run python -m znhstry profiles --names "a, b"  # fetch named players now; also the `names` input of the "Player refresh batch" workflow
 uv run python -m znhstry profiles --new-only  # fetch every never-fetched player, then stop (no refreshes)
 uv run python -m znhstry seed-names       # one-time: queue every name on the boards, country and region leaderboards (~11 h)
 uv run python -m znhstry exchange         # today's cube-to-Qredit exchange rate (login-only)
-uv run python -m znhstry leaderboards     # the seven top-level leaderboards' values (login-only); weekly in leaderboards.yml
+uv run python -m znhstry leaderboards     # the seven top-level leaderboards' values (login-only); a nightly step
 uv run python -m znhstry wayback          # ingest archived Atlantis snapshots from the Internet Archive
-uv run python -m znhstry backfill         # re-fetch historical battle report pages for per-player rows
 uv run python -m znhstry ingest --slots 7 # force specific ring slots (day of month)
 uv run python -m znhstry boundaries       # rebuild the admin outlines
-uv run python -m znhstry export --only atlantis  # rebuild only atlantis/; requires an existing meta.json from a full export
-uv run python -m znhstry export --only players   # rebuild only players/; `upload --only players` pushes it alone, as both profile jobs do
+uv run python -m znhstry export --only atlantis  # rebuild only atlantis/; patches meta.json when one is on disk
+uv run python -m znhstry export --only players   # rebuild only players/; `upload --only players` pushes it alone, as the player-refresh job does
 
 cd web
 npm run data   # serve dist/data on :3002 — the map is empty without it
@@ -64,8 +63,7 @@ npm run dev    # http://localhost:3000
 npm run build  # static export to web/out
 ```
 
-`global` is the only scope. `_create_scope` still implements a haversine radius filter and
-`Scope` still carries `lat`/`lon`/`radius_km`, but nothing sets them.
+`global` is the only scope.
 
 ### Local development
 
@@ -81,9 +79,6 @@ every key. Both consumers read it — `next.config.ts` via `process.loadEnvFile`
 `upload.py` from the environment. CI passes the same names as repository variables and
 secrets and never writes a file.
 
-Machine-specific traps and the workarounds for them live in `thoughts/HANDOFF.md`, which is
-gitignored. This file documents what the project *is*; that one documents what is currently
-sore about working on it.
 
 
 See [docs/viewer.md](docs/viewer.md) for the viewer architecture.
@@ -98,10 +93,10 @@ See [docs/data.md](docs/data.md) for data sources, battle reports, Atlantis tour
   after D, and `tests/test_ingest.py` pins it.
 - **`fct_zone_checkpoints` must compare timestamps, not dates.** Casting to date drops every
   boundary an event lands on — the preceding event fails `next > B` and the event itself
-  fails `B > observed`, so no row matches, and 19,062 checkpoints vanish.
+  fails `B > observed`, so no row matches, and those checkpoints vanish.
   `tests/assert_one_checkpoint_per_zone_boundary.sql` guards it.
 - **Join regions on `region_id` alone, and never add `country_id` to make it tidy.** Adding
-  it drops 447 zones from their regions and puts every region total 155, 135, 87 or 68
+  it drops the zones whose country disagrees from their regions and puts those region totals
   below what QONQR's own site reports — a number a player can read off their screen and we
   cannot match. The contradictory pairing it prevents ("Solomon Islands / West Pomeranian
   Voivodeship") is upstream's, not ours.
@@ -114,7 +109,7 @@ See [docs/data.md](docs/data.md) for data sources, battle reports, Atlantis tour
   trigger makes it re-upload. Listing the date but not the focus mask, the empty-zone mode or
   the emphasis means dimming an area silently stops repainting the map. It is invisible while
   anything else happens to rebuild the `data` object every render, and appears the moment that
-  is memoised. For a binary attribute the `data` object's *identity* is the only thing deck.gl
+  is memoized. For a binary attribute the `data` object's *identity* is the only thing deck.gl
   watches, so the same input also belongs in that memo's dependencies: writing the fill loop
   and forgetting the memo repaints the panel and leaves the dots alone.
 - **Format every date with `timeZone: "UTC"`.** A day is a UTC date, and `toLocaleDateString`
@@ -124,7 +119,7 @@ See [docs/data.md](docs/data.md) for data sources, battle reports, Atlantis tour
 - **A bbox prefilter must never be tighter than the circle it precedes.** 111.32 km per
   degree of latitude is a mid-latitude average; a real degree is shorter, so an unpadded box
   is narrower than its radius and clips edge zones before haversine runs.
-  `BBOX_MARGIN = 1.05` in `distance.py`.
+  `BBOX_MARGIN = 1.05` in `web/app/query/TemplateForm.tsx`; the flashpoint models pad their own latitude bound.
 - **Guard packed integer columns for overflow and sign — every one of them.** `day` is a
   uint16 offset from `DAY_EPOCH` (2010-01-01, chosen so the 29 backfill sentinel rows are
   not negative); an earlier row would underflow into a plausible-looking date rather than
@@ -146,9 +141,10 @@ See [docs/data.md](docs/data.md) for data sources, battle reports, Atlantis tour
   the data directory does not contain, so anything only a separate command writes is
   deleted from R2 on the next nightly — and the viewer swallows the missing file, so the
   outlines just vanish. The standalone `boundaries` command exists to *refresh* them.
-- **A rejected fetch must not stay in an in-flight cache.** `displayWorker.ts`, `names.ts`,
-  `zoneHistory.ts` and `series.ts` all dedup concurrent requests through a promise map; evict on
-  rejection or one transient failure makes that year, name block, or history block
+- **A rejected fetch must not stay in an in-flight cache.** Every promise map that dedups
+  concurrent requests goes through `once` in `web/lib/once.ts`, which evicts on rejection
+  (the DuckDB table binder in `duckdbWasm.ts` keeps its own map, cleared on success and failure);
+  without that, one transient failure makes that year, name block, or history block
   unloadable for the life of the page. The display error is likewise cleared when the next
   answer arrives — recovery is expected, and a banner left standing over a working map
   reads as the map being wrong.
@@ -160,15 +156,15 @@ See [docs/data.md](docs/data.md) for data sources, battle reports, Atlantis tour
   open.** They are the newest standings; a tile landing after a scrub would otherwise
   paint today's colors onto a historical map, and nothing re-asks for a date when a tile
   lands. `useZoneData` gates this and re-asks the worker on the repaint beat instead.
-- **Sort by `observed_at`, never by `activity_date`.** 653,071 zone-days carry more than one
+- **Sort by `observed_at`, never by `activity_date`.** Many zone-days carry more than one
   event, so ordering by the date leaves them tied and DuckDB's parallel sort emits them in
   whatever order it finishes in. That is a correctness bug as well as a churn one: the
   client takes the *last* row in file order as the zone's state for that day, so an
   arbitrary order can surface an earlier observation as the day's outcome.
-  `(zone_id, observed_at)` is unique across all 9.88M rows, so it is a total order.
+  `(zone_id, observed_at)` is unique across the whole stream, so it is a total order.
 - **Count zones held by bots on the ground, not by `control_state`.** A zone keeps its last
   holder in that column long after the last bot has gone, so counting the flag reports every
-  zone ever captured as currently held — "1.6M of 1.6M", a number that never moves.
+  zone ever captured as currently held, a number that never moves.
 - **`serve-data.mjs` must check `isFile()`, not just that `stat` succeeded.** A directory
   stats happily and then `createReadStream` throws EISDIR asynchronously, which killed the
   whole dev server and every tile in flight with it.
@@ -180,7 +176,7 @@ See [docs/data.md](docs/data.md) for data sources, battle reports, Atlantis tour
   scrape and in CI, so a fresh `restore` from a bucket written before the column existed
   heals itself rather than failing at 02:30 UTC.
 - `matched` is a reserved word in DuckDB. Don't use it as a column alias.
-- **`forceFullHTTPReads` must be false in the DuckDB-WASM config.** The 1.33.1-dev57 default downloads every Parquet file whole and nothing fails: every query works, the page just moves 192 MB. Range reads cost one round trip per column chunk per row group and are not merged, so a query that reads most of a mid-size file is slower than the download; anything that runs on page load reads `dim_country`, and templates on the guarded tables always carry a scope.
+- **`forceFullHTTPReads` must be false in the DuckDB-WASM config.** The 1.33.1-dev57 default downloads every Parquet file whole and nothing fails: every query works, the page just moves the whole event table. Range reads cost one round trip per column chunk per row group and are not merged, so a query that reads most of a mid-size file is slower than the download; anything that runs on page load reads `dim_country`, and templates on the guarded tables always carry a scope.
 
 
 See [docs/export.md](docs/export.md) for the export format, raw layer, and published marts.
@@ -188,15 +184,15 @@ See [docs/export.md](docs/export.md) for the export format, raw layer, and publi
 ## Performance notes
 
 - Query cost is dominated by planning, not transfer. Bigger chunks beat more chunks.
-- Filter inside CTEs, not after — the event stream is 9.88M rows.
+- Filter inside CTEs, not after — the event stream is millions of rows.
 - `BETWEEN` needs the low bound first or it silently returns nothing.
 
 ## Conventions
 
 - Ingest is **idempotent**: the merge is keyed, so re-reading a slot is a no-op. Writes go
-  to a `.tmp` then atomically rename, so interruption never leaves a partial file.
+  to a `.tmp` then atomically rename (`atomic.py`), so interruption never leaves a partial file.
 - `data/` and `dist/` are gitignored. `dist/` is fully rebuildable; `data/` is not — see
-  "The raw layer".
+  "The raw layer" in [docs/export.md](docs/export.md).
 - Conventional commits: `feat:`, `fix:`, `data:`, `docs:`, `refactor:`.
 - **A pull request that changes published bytes carries the `republish` label.** The
   nightly's gate asks whether new events arrived, not whether the shape of what we publish
@@ -212,7 +208,7 @@ See [docs/export.md](docs/export.md) for the export format, raw layer, and publi
 - Testing is deliberately concentrated where failures are invisible, not spread evenly.
   dbt carries generic data tests, singular tests and a unit test; `pipeline/tests/`
   covers the ring arithmetic and the dtype contract, which decide what gets written before
-  dbt can see it. The viewer has ESLint (`eslint-config-next` core-web-vitals) and `npm run lint`; `react-hooks/exhaustive-deps` is the automated check for the `updateTriggers`/memo-deps invariant CLAUDE.md maintains by hand. **CI restores the raw layer without a key and runs
+  dbt can see it. The viewer has ESLint (`eslint-config-next` core-web-vitals) and `npm run lint`; the `updateTriggers`/memo-deps invariant is maintained by hand, and the `react-hooks/exhaustive-deps` warnings on `ZoneMap` flag exactly the dependencies that invariant requires, so they stay. **CI restores the raw layer without a key and runs
   `dbt build` on every pull request**, so a source bound to a glob that does not exist
   fails before merge rather than at 02:30 UTC. `dbt source freshness` warns at 2 days stale and
   errors at 7 — well inside the 31-day ring, so there is time to act before a gap becomes

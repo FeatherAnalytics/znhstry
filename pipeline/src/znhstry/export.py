@@ -26,7 +26,7 @@ import duckdb
 import numpy as np
 import polars as pl
 
-from . import boundaries, config, distance
+from . import atomic, boundaries, config
 from .profiles import MEDALS
 
 log = logging.getLogger(__name__)
@@ -90,17 +90,21 @@ TILE_DEGREES = 16
 COORD_SCALE = 10_000
 
 
+def _warehouse() -> duckdb.DuckDBPyConnection:
+    """The warehouse, read-only, with the views every export query may lean on."""
+    con = duckdb.connect(str(config.DUCKDB_PATH), read_only=True)
+    # A month whose board was read after it ended is shown from the board; any other
+    # month is shown from the battle reports. The rule is stated here and nowhere else.
+    con.execute("""
+        create or replace temp view finished_board as
+        select tournament_month from dim_atlantis_tournament where is_finished
+    """)
+    return con
+
+
 def _create_scope(con: duckdb.DuckDBPyConnection, scope: config.Scope, out: Path) -> int:
-    """Materialise the zones in scope with a dense index.
-
-    Haversine rather than the spatial extension: four lines of SQL against a
-    bbox prefilter is faster to run and one less dependency to install. A scope
-    with no radius covers the whole map.
-    """
+    """Materialise the zones in scope with a dense index."""
     filters = ["latitude is not null"]
-
-    if scope.radius_km is not None:
-        filters.append(distance.circle_sql(scope.lat, scope.lon, scope.radius_km))
 
     if scope.active_only:
         filters.append("zone_id in (select zone_id from zone_events)")
@@ -128,7 +132,7 @@ def _create_scope(con: duckdb.DuckDBPyConnection, scope: config.Scope, out: Path
         # tombstones so nothing behind them moves.
         # Via Parquet rather than con.register: handing a polars frame straight
         # to DuckDB goes through Arrow and so needs pyarrow, a large dependency
-        # for one 1.6M-row handoff. Both sides speak Parquet natively.
+        # for one handoff. Both sides speak Parquet natively.
         index_path = out / "_previous_index.parquet"
         previous.write_parquet(index_path)
         con.execute(
@@ -252,16 +256,6 @@ def _write_columnar(
     }
 
 
-def _years(con: duckdb.DuckDBPyConnection, table: str, column: str) -> list[int]:
-    return [
-        int(row[0])
-        for row in con.execute(f"""
-            select distinct year({column}) from {table} t
-            join scope s on s.zone_id = t.zone_id order by 1
-        """).fetchall()
-    ]
-
-
 def _clear_shards(out: Path) -> None:
     """Drop the previous run's shard trees so nothing stale survives a change.
 
@@ -297,8 +291,8 @@ def _write_json(path: Path, payload: Any) -> int:
 def _export_lookups(con: duckdb.DuckDBPyConnection, out: Path) -> dict[str, Any]:
     """Region and country names, so the client can say where a zone is.
 
-    Small enough to be one file: 251 countries and 3,799 regions. Keyed by id
-    because `zones.bin.gz` stores the ids, not the strings -- 1.6M repeated
+    Small enough to be one file: a few hundred countries and a few thousand regions. Keyed by id
+    because `zones.bin.gz` stores the ids, not the strings -- endlessly repeated
     country names would dwarf everything else in the export.
     """
     countries = {
@@ -369,7 +363,7 @@ def _export_maz(con: duckdb.DuckDBPyConnection, out: Path) -> dict[str, Any]:
     **Keyed by idx, not zone_id.** The viewer already holds every zone's position
     at its idx, so shipping coordinates again would be a second copy that can
     disagree with the first, and shipping zone_id would make the client scan all
-    2,682,442 entries of `zone_ids` to translate. Neither is necessary.
+    of `zone_ids` to translate. Neither is necessary.
 
     Nothing else travels. The battle reports carry launches, players, bots
     killed and 70-odd other columns, and the map uses none of them: a ring's
@@ -488,7 +482,7 @@ def _export_flashpoints(con: duckdb.DuckDBPyConnection, out: Path) -> dict[str, 
 
     # Board membership is resolved to idx here rather than shipped as zone_id: the
     # viewer holds every zone's position at its idx already, and translating a
-    # zone_id would mean scanning all 2,682,442 entries of `zone_ids`.
+    # zone_id would mean scanning the whole of `zone_ids`.
     board = con.execute("""
         select z.flashpoint_id, s.idx
         from fct_flashpoint_zone z
@@ -542,7 +536,7 @@ def _export_maz_stats(con: duckdb.DuckDBPyConnection, out: Path) -> dict[str, An
     a window, so nothing on screen depends on a launch count; this exists so the
     numbers are collected automatically and are there when something wants to
     read them. A per-*player* breakdown is a different job - the report pages
-    carry a packed string of roughly 924,728 player rows that ingest does not
+    carry a packed string of player rows that ingest does not
     unpack yet.
 
     `report` is QONQR's own battle report number, and it is here for one reason:
@@ -667,7 +661,7 @@ def _pack_display(leader: str, total: str) -> str:
 
 
 def _export_geometry(con: duckdb.DuckDBPyConnection, out: Path) -> dict[str, Any]:
-    """Zone positions and today's colours, sharded into a spatial grid.
+    """Zone positions and today's colors, sharded into a spatial grid.
 
     This is sharding, not level of detail. Every zone is in exactly one tile
     and every tile is eventually fetched; the only thing the grid buys is an
@@ -676,10 +670,9 @@ def _export_geometry(con: duckdb.DuckDBPyConnection, out: Path) -> dict[str, Any
     Three files per tile, in the order the viewer needs them:
 
     - `tiles/` and `paint/` for zones that have ever held a bot. Together they
-      are everything needed to draw the played world correctly - about 4.9 MB
-      for all 1.6M of them.
-    - `terrain/` for the 1.09M zones never touched in fourteen years. They are
-      real places and belong on the map, but they are always grey, so they
+      are everything needed to draw the played world correctly.
+    - `terrain/` for the zones never touched in fourteen years. They are
+      real places and belong on the map, but they are always the uncaptured blue, so they
       carry no paint and load behind everything else.
     - `names/`, needed only when the pointer stops on a dot.
 
@@ -711,10 +704,7 @@ def _export_geometry(con: duckdb.DuckDBPyConnection, out: Path) -> dict[str, Any
         from scope s
         left join (
             -- Current state as the client would reconstruct it: the last event
-            -- per zone. Deliberately not dim_zone's current_* columns, which
-            -- come from the `zones` table and disagree with the event stream
-            -- for 1,429 zones - taking them here would make the first frame
-            -- flicker when the exact history finished loading.
+            -- per zone, so the first frame matches the history that loads after it.
             select zone_id,
                    arg_max(control_state, observed_at)  as holder,
                    arg_max(legion_count, observed_at)   as legion,
@@ -866,7 +856,7 @@ def _export_names(idx: np.ndarray, names: np.ndarray, out: Path) -> dict[str, An
     fetch expensive - at 16-degree tiles a dense tile-sharded file would be
     ~500 KB against a block's ~19 KB.
 
-    12.6 MB in total, and none of it is fetched until the pointer stops on a
+    None of it is fetched until the pointer stops on a
     dot. Dictionary encoding was tested and is worse (10.05 MB vs 8.0 MB on a
     1.6M set): 1.06M of 1.6M names are unique.
 
@@ -908,14 +898,14 @@ def _prepare_display(con: duckdb.DuckDBPyConnection) -> None:
     """One row per zone-day, carrying only the two facts the map draws.
 
     The day's outcome is the *last* observation on it by `observed_at`, not by
-    `activity_date`: 653,071 zone-days carry more than one event, so ordering
+    `activity_date`: many zone-days carry more than one event, so ordering
     by the date alone leaves them tied and DuckDB's parallel sort emits them in
     whatever order it finishes in. `arg_max` over `observed_at` is a total
-    order across all 9,869,428 rows, which is what makes the export
+    order across every row, which is what makes the export
     deterministic and what makes the day's outcome the right observation.
     """
     # Every arg_max here keys on the same `observed_at`, and (zone_id,
-    # observed_at) is unique across all 9.87M rows, so they all pick the same
+    # observed_at) is unique across every row, so they all pick the same
     # observation rather than mixing columns from different events.
     leader = _leader("holder", "legion", "swarm", "faceless")
     con.execute(f"""
@@ -944,8 +934,8 @@ def _export_display(con: duckdb.DuckDBPyConnection, out: Path) -> dict[str, Any]
     This replaces the checkpoint and event trees on the reading path, and it is
     the point of the whole restructure. Those two were 71.5 MB and every one of
     them had to be in the browser before the reader could move the playhead one
-    day, because the client rebuilt exact per-faction counts for 2.68M zones and
-    then threw all but a colour and a radius away. Storing what the map actually
+    day, because the client rebuilt exact per-faction counts for every zone and
+    then threw all but a color and a radius away. Storing what the map actually
     draws is 14.9 MB for fourteen years - and a reader only ever fetches one
     anchor plus one year of it, about 2-3 MB, to land on any date in the record.
 
@@ -953,7 +943,7 @@ def _export_display(con: duckdb.DuckDBPyConnection, out: Path) -> dict[str, Any]
 
     - `display/anchor_YYYY.bin.br` - every zone holding bots at the start of
       YYYY. Zones absent from it are empty, which is most of the map, so the
-      anchor is sparse rather than a dense snapshot of all 2.68M.
+      anchor is sparse rather than a dense snapshot of every zone.
     - `display/YYYY.bin.br` - one row for every zone-day in YYYY that saw any
       event at all, whether or not it changed the zone's appearance.
 
@@ -1054,8 +1044,8 @@ _HISTORY_BLOCK = 4096
 def _export_zone_history(con: duckdb.DuckDBPyConnection, out: Path) -> dict[str, Any]:
     """Exact per-faction counts, sharded by a block of zone indices.
 
-    All 9.88M events, cut by zone rather than by date, so a reader fetches one
-    ~35 KB block for the zone they are pointing at rather than the 37 MB whole.
+    Every event, cut by zone rather than by date, so a reader fetches one
+    ~35 KB block for the zone they are pointing at rather than the whole.
     Nothing on the map needs them - the display stream draws every frame - so
     none of this is on the critical path.
 
@@ -1064,7 +1054,7 @@ def _export_zone_history(con: duckdb.DuckDBPyConnection, out: Path) -> dict[str,
     reason.
 
     **One pass over the event stream, cut up in Python.** A query per block was
-    656 scans of all 9.88M rows to write 37 MB, because the block filter is a
+    hundreds of scans of the whole event table, because the block filter is a
     range over `idx` and nothing in the warehouse is indexed by it. Sorting by
     `(block, idx, observed_at)` is the same order block by block - `block` is
     `idx // 4096`, so it is a function of the key already being sorted on - and
@@ -1147,28 +1137,6 @@ def _sparse_series(con: duckdb.DuckDBPyConnection, sql: str) -> dict[str, Any]:
 def _export_series(con: duckdb.DuckDBPyConnection, out: Path) -> dict[str, Any]:
     day = f"cast(date_diff('day', date '{config.DAY_EPOCH}', activity_date) as integer)"
 
-    # The one query that reads a mart directly rather than through `zone_events`,
-    # because the running totals are the mart's own and recomputing them here
-    # would be a second definition of the same number.
-    #
-    # So the release-date cut is applied to the rows that go out, not to the
-    # stream they are summed over. `fct_global_daily`'s spine starts at the 2010
-    # backfill, and the 29 sentinel rows plus the 11 pre-release events carry
-    # real bots: they are this record's opening balance, and dropping them from
-    # the sum would restart the world at zero on 2012-07-30. `legion_bots` is
-    # already a running total, so filtering the output alone keeps the first
-    # emitted point carrying everything that came before it.
-    global_series = _sparse_series(
-        con,
-        f"""
-        select {day}, legion_bots, swarm_bots, faceless_bots
-        from fct_global_daily
-        where activity_date >= date '{config.RECORD_START}'
-          and (legion_delta != 0 or swarm_delta != 0 or faceless_delta != 0)
-        order by activity_date
-        """,
-    )
-
     # Bots inside the scope only - the headline number for this viewer.
     scope_series = _sparse_series(
         con,
@@ -1194,15 +1162,10 @@ def _export_series(con: duckdb.DuckDBPyConnection, out: Path) -> dict[str, Any]:
         """,
     )
 
-    written = {}
-    for name, payload in (
-        ("global_daily", global_series),
-        ("scope_daily", scope_series),
-    ):
-        path = out / "series" / f"{name}.json.br"
-        written[name] = {"path": f"series/{name}.json.br", "bytes": _write_json(path, payload)}
-        log.info("  series %s: %s KB", name, path.stat().st_size // 1024)
-    return written
+    path = out / "series" / "scope_daily.json.br"
+    written = {"path": "series/scope_daily.json.br", "bytes": _write_json(path, scope_series)}
+    log.info("  series scope_daily: %s KB", path.stat().st_size // 1024)
+    return {"scope_daily": written}
 
 
 # The grid the viewport and near-me charts aggregate over. One degree is about
@@ -1227,7 +1190,7 @@ def _export_area_series(con: duckdb.DuckDBPyConnection, out: Path) -> dict[str, 
     """Daily faction totals per country, per region, and per one-degree cell.
 
     This is what keeps the exact event stream out of the browser. Computing a
-    chart over some subset of zones on the client means holding all 9.88M events
+    chart over some subset of zones on the client means holding the whole event stream
     in memory and walking them on every filter change; three precomputed grains
     answer the same questions in about 10 MB, and answer them instantly.
 
@@ -1399,12 +1362,16 @@ def _export_depot(con: duckdb.DuckDBPyConnection, out: Path) -> int:
     )
 
 
-# Positional, because every weekly collection adds ~3,200 rows and keys would repeat in each.
+# Positional, because every collection adds a row per listed player and keys would repeat in each.
 LEADERBOARD_FACTIONS = ("Legion", "Swarm", "Faceless")
 
 
 def _export_leaderboards(con: duckdb.DuckDBPyConnection, out: Path) -> int:
-    """Every weekly leaderboard collection, the World totals, and each listed player's profile.
+    """Each board's last reading of every week, the World totals, and each listed player's profile.
+
+    Boards are read nightly so a failed night costs nothing, but the page compares weeks:
+    a week (Monday to Sunday, UTC) is represented by its newest reading, which for the
+    current week is the latest one. Every reading stays in `fct_leaderboard_entry`.
 
     `entries[board]` rows are `[date_index, player_index, rank, value, faction_index]`, with
     faction_index into LEADERBOARD_FACTIONS (-1 when the row had none). `players` rows are
@@ -1412,8 +1379,13 @@ def _export_leaderboards(con: duckdb.DuckDBPyConnection, out: Path) -> int:
     never fetched. The page derives the latest standings, the changes since the previous
     collection and each player's history from these.
     """
+    con.execute("""
+        create or replace temp view leaderboard_weekly as
+        select * from fct_leaderboard_entry
+        qualify date = max(date) over (partition by board, date_trunc('week', date))
+    """)
     dates = [r[0].isoformat() for r in con.execute(
-        "select distinct date from fct_leaderboard_entry order by 1"
+        "select distinct date from leaderboard_weekly order by 1"
     ).fetchall()]
     date_index = {d: i for i, d in enumerate(dates)}
     players = con.execute("""
@@ -1423,7 +1395,7 @@ def _export_leaderboards(con: duckdb.DuckDBPyConnection, out: Path) -> int:
             p.status,
             p.current_rank,
             strftime(p.start_date, '%Y-%m-%d')
-        from fct_leaderboard_entry e
+        from leaderboard_weekly e
         left join dim_player p using (player_key)
         group by e.player_key, p.level, p.status, p.current_rank, p.start_date
         order by e.player_key
@@ -1432,7 +1404,7 @@ def _export_leaderboards(con: duckdb.DuckDBPyConnection, out: Path) -> int:
     entries: dict[str, list[list]] = {}
     for board, date, key, rank, value, faction in con.execute("""
         select board, date, player_key, rank, value, faction
-        from fct_leaderboard_entry
+        from leaderboard_weekly
         order by board, date, rank, player_key
     """).fetchall():
         entries.setdefault(board, []).append([
@@ -1442,7 +1414,9 @@ def _export_leaderboards(con: duckdb.DuckDBPyConnection, out: Path) -> int:
     world = [
         [d.isoformat(), zones, pct]
         for d, zones, pct in con.execute(
-            "select date, total_zones, uncaptured_pct from fct_world_totals order by date"
+            "select date, total_zones, uncaptured_pct from fct_world_totals "
+            "where date in (select date from leaderboard_weekly where board = 'world') "
+            "order by date"
         ).fetchall()
     ]
     return _write_json(out / "leaderboards.json.br", {
@@ -1463,7 +1437,7 @@ def _player_shard(key: str) -> int:
 
 
 def _export_players(con: duckdb.DuckDBPyConnection, out: Path) -> int:
-    """Everything the Players page shows about each of the ~19k players we hold a name for.
+    """Everything the Players page shows about each player we hold a name for.
 
     `players/index.json.br` feeds the name box: `shards[i]` lists `[name, faction_index]`
     for every player in shard i, faction_index into LEADERBOARD_FACTIONS or -1 for a player
@@ -1868,7 +1842,7 @@ def _build_factions_dict(
         """
         select faction, observed_at, launches_gained, active_players,
                players_on_board, launches_total
-        from fct_atlantis_faction_hourly
+        from fct_atlantis_faction_interval
         where tournament_month = $1
         order by faction, observed_at
         """,
@@ -1992,9 +1966,6 @@ def _build_players_payload(con: duckdb.DuckDBPyConnection) -> dict:
                 and bp.player_name = p.player_name
             where t.is_finished and not p.is_estimate
         ),
-        finished_board as (
-            select tournament_month from dim_atlantis_tournament where is_finished
-        ),
         derived as (
             select p.player_name, p.tournament_month, p.faction,
                    p.launches, p.bots_killed, p.bots_lost,
@@ -2073,10 +2044,7 @@ def _faction_launches_kills(con: duckdb.DuckDBPyConnection) -> dict:
 
 def _faction_launches(con: duckdb.DuckDBPyConnection) -> dict[str, dict[str, int]]:
     rows = con.execute("""
-        with finished_board as (
-            select tournament_month from dim_atlantis_tournament where is_finished
-        ),
-        board_launches as (
+        with board_launches as (
             select p.tournament_month, p.faction, sum(p.launches) as launches
             from fct_atlantis_payout p
             where p.tournament_month in (select * from finished_board)
@@ -2108,10 +2076,7 @@ def _faction_launches(con: duckdb.DuckDBPyConnection) -> dict[str, dict[str, int
 
 def _faction_kills(con: duckdb.DuckDBPyConnection) -> dict[str, dict[str, int]]:
     rows = con.execute("""
-        with finished_board as (
-            select tournament_month from dim_atlantis_tournament where is_finished
-        ),
-        by_faction as (
+        with by_faction as (
             select tournament_month, player_name, faction,
                    sum(bots_killed) as kills
             from fct_atlantis_player_month_derived
@@ -2164,10 +2129,7 @@ def _faction_kills(con: duckdb.DuckDBPyConnection) -> dict[str, dict[str, int]]:
 def _faction_player_counts(con: duckdb.DuckDBPyConnection) -> dict[str, dict[str, int]]:
     """Per-faction player counts per tournament. A Mercenary counts once per faction."""
     rows = con.execute("""
-        with finished_board as (
-            select tournament_month from dim_atlantis_tournament where is_finished
-        ),
-        board_players as (
+        with board_players as (
             select p.tournament_month, p.faction, count(*) as players
             from fct_atlantis_payout p
             where p.tournament_month in (select * from finished_board)
@@ -2297,9 +2259,6 @@ def _build_all_time_merged(con: duckdb.DuckDBPyConnection) -> dict:
             from fct_atlantis_payout p
             join dim_atlantis_tournament t on t.tournament_month = p.tournament_month
             where t.is_finished and not p.is_estimate
-        ),
-        finished_board as (
-            select tournament_month from dim_atlantis_tournament where is_finished
         ),
         derived as (
             select p.player_name, p.faction, p.tournament_month,
@@ -2464,10 +2423,7 @@ def _build_derived_tournament_list(
 
 def _build_all_time_factions(con: duckdb.DuckDBPyConnection) -> dict:
     rows = con.execute("""
-        with finished_board as (
-            select tournament_month from dim_atlantis_tournament where is_finished
-        ),
-        board_wins as (
+        with board_wins as (
             select winner as faction, count(*) as wins
             from dim_atlantis_tournament where is_finished and winner is not null
             group by 1
@@ -2539,17 +2495,24 @@ def export_all(scope_name: str | None = None, out: Path | None = None) -> None:
     # source is cached under `data/raw`, so a re-run costs a brotli pass and no request.
     boundaries.export_boundaries(out.parent)
 
-    con = duckdb.connect(str(config.DUCKDB_PATH), read_only=True)
+    con = _warehouse()
     try:
         # Everything downstream reads `zone_events`, never `fct_zone_events`
         # directly, so the release-date cut is applied in exactly one place and
         # cannot drift between the display stream, the per-zone history and the
         # aggregate series. The warehouse keeps the full record; this is the
         # export deciding what the game's history is.
+        #
+        # Rows before the release are re-dated to it, not dropped: they are the
+        # opening balance, and a zone whose only observation is one of them would
+        # otherwise sit empty forever. `observed_at` is left alone, so the order
+        # within the release day is still the true one.
         con.execute(f"""
             create or replace temp view zone_events as
-            select * from fct_zone_events
-            where activity_date >= date '{config.RECORD_START}'
+            select * replace (
+                greatest(activity_date, date '{config.RECORD_START}') as activity_date
+            )
+            from fct_zone_events
         """)
 
         zone_count = _create_scope(con, scope, out)
@@ -2598,12 +2561,17 @@ def export_all(scope_name: str | None = None, out: Path | None = None) -> None:
             from latest
         """).fetchone()
 
+        mart = con.execute(
+            "select legion_bots, swarm_bots, faceless_bots from fct_global_daily "
+            "order by activity_date desc limit 1"
+        ).fetchone()
+        if tuple(now[:3]) != mart:
+            raise SystemExit(f"export totals {now[:3]} disagree with fct_global_daily {mart}")
+
         meta = {
             "scope": {
                 "name": scope.name,
                 "label": scope.label,
-                "center": [scope.lat, scope.lon] if scope.radius_km else None,
-                "radius_km": scope.radius_km,
                 "active_only": scope.active_only,
                 "zone_count": zone_count,
                 # Zones that have held a bot at some point. The rest are real
@@ -2654,9 +2622,7 @@ def export_all(scope_name: str | None = None, out: Path | None = None) -> None:
                 "record, fetched one block at a time and only for a zone in hand.",
             ],
         }
-        tmp = out / "meta.json.tmp"
-        tmp.write_text(json.dumps(meta, indent=2), encoding="utf-8")
-        tmp.replace(out / "meta.json")
+        atomic.write_text(out / "meta.json", json.dumps(meta, indent=2))
 
         scrub = max(e["bytes"] for e in display["shards"]) + max(
             (e["bytes"] for e in display["anchors"]), default=0
@@ -2700,7 +2666,7 @@ def export_atlantis_only(scope_name: str | None = None) -> None:
 
     shutil.rmtree(out / "atlantis", ignore_errors=True)
 
-    con = duckdb.connect(str(config.DUCKDB_PATH), read_only=True)
+    con = _warehouse()
     try:
         atlantis = _export_atlantis(con, out)
     finally:
@@ -2710,9 +2676,7 @@ def export_atlantis_only(scope_name: str | None = None) -> None:
     if meta_path.exists():
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
         meta["atlantis"] = atlantis
-        tmp = meta_path.with_name(meta_path.name + ".tmp")
-        tmp.write_text(json.dumps(meta, indent=2), encoding="utf-8")
-        tmp.replace(meta_path)
+        atomic.write_text(meta_path, json.dumps(meta, indent=2))
     log.info("atlantis-only export complete")
 
 
@@ -2723,7 +2687,7 @@ def export_players_only(scope_name: str | None = None) -> None:
     """
     out = config.WEB_DATA / config.SCOPES[scope_name or config.DEFAULT_SCOPE].name
     shutil.rmtree(out / "players", ignore_errors=True)
-    con = duckdb.connect(str(config.DUCKDB_PATH), read_only=True)
+    con = _warehouse()
     try:
         _export_players(con, out)
     finally:

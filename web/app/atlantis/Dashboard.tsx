@@ -14,13 +14,13 @@ import {
   rollingHourActivePlayers,
   hourlyActivePlayers,
   utcHours,
-  compact,
   FACTION_ORDER,
   type MonthPayload,
   type TournamentSummary,
 } from "./lib";
 import Leaderboard from "./Leaderboard";
 import ZoneTables from "./ZoneTables";
+import { compactNumber } from "@/lib/number";
 
 export type TournamentView = "factions" | "players" | "zones";
 
@@ -47,7 +47,7 @@ function Placements({ month, tournament }: { month: MonthPayload; tournament: To
             <span style={{ width: 10, height: 10, borderRadius: 2, background: factionColor(faction) }} />
             <span style={{ fontWeight: 600 }}>{faction}</span>
             <span className="tabular" style={{ color: "var(--text-dim)" }}>
-              {zones} zones · {compact(factionBotTotals(month, faction).at(-1) ?? 0)} bots
+              {zones} zones · {compactNumber(factionBotTotals(month, faction).at(-1) ?? 0)} bots
             </span>
           </div>
         ))}
@@ -103,10 +103,10 @@ function FactionBars({ month, tournament }: { month: MonthPayload; tournament: T
               <div style={{ width: `${(totals[i] / max) * 100}%`, height: "100%", background: factionHex(f), borderRadius: 2 }} />
             </div>
             <span className="tabular" style={{ fontSize: 11, width: 90, textAlign: "right" }}>
-              {compact(totals[i])}
+              {compactNumber(totals[i])}
             </span>
             <span className="tabular" style={{ fontSize: 10, color: "var(--text-dim)", width: 90, textAlign: "right" }}>
-              est. {compact(rate)}/hr
+              est. {compactNumber(rate)}/hr
             </span>
           </div>
         );

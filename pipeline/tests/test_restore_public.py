@@ -37,3 +37,14 @@ def test_a_body_that_fails_its_md5_is_refused(tmp_path, monkeypatch):
         upload._restore_public("", client=_client(truncated, manifest))
 
     assert not (tmp_path / "zones" / "zones.parquet").exists()
+
+
+def test_a_body_that_matches_its_md5_lands(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "RAW", tmp_path)
+    monkeypatch.setattr(config, "PUBLIC_DATA_ORIGIN", "https://example.test")
+    whole = b"PAR1 the whole file"
+    manifest = {"zones/zones.parquet": md5(whole).hexdigest()}
+
+    upload._restore_public("", client=_client({"zones/zones.parquet": whole}, manifest))
+
+    assert (tmp_path / "zones" / "zones.parquet").read_bytes() == whole

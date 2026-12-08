@@ -74,7 +74,7 @@ ZONE_DTYPES: dict[str, pl.DataType] = {
     "TotalCount": pl.Int64,
 }
 
-# `(ZoneId, LastUpdateDateUtc)` is unique across all 9,878,738 historical rows, which is
+# `(ZoneId, LastUpdateDateUtc)` is unique across every historical row, which is
 # what makes an append safe to run twice. Re-reading a slot that is already merged is a
 # no-op rather than a duplicate, so a retried nightly costs nothing but the fetch.
 EVENT_KEY: tuple[str, ...] = ("ZoneId", "LastUpdateDateUtc")

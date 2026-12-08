@@ -5,11 +5,11 @@
  *
  * State on day D is the anchor for D's year plus every row in that year's shard
  * up to D. That is two fetches worth at most 3.16 MB, and a rebuild is a pass
- * over about 1.6M anchor rows and at most 1.4M shard rows - a few milliseconds.
+ * over one anchor row per zone holding bots at the boundary and one year of shard rows - a few milliseconds.
  *
  * **Every request is a full rebuild**, and that is the point: forwards and
  * backwards cost the same and nothing has to be undone. Carrying exact
- * per-faction counts instead would make a rebuild a 1.3M-row replay too slow
+ * per-faction counts instead would make a rebuild a full replay too slow
  * for frame rate, which in turn needs a forward-only fast path, a day index
  * built by counting sort on every shard, and a rule that scrubbing backwards
  * falls back to a rebuild anyway. One byte per zone-day removes the need for
@@ -24,6 +24,7 @@ import type {
   WorkerRequest,
   WorkerResponse,
 } from "./displayProtocol";
+import { once } from "./once";
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 
@@ -64,23 +65,11 @@ const post = (message: WorkerResponse, transfer: Transferable[] = []) =>
 
 /** Fetch and decode one shard, never twice at once. */
 function load(dir: string, entry: ShardEntry): Promise<Columns> {
-  const key = `${dir}/${entry.path}`;
-  const existing = inflight.get(key);
-  if (existing) return existing;
-
-  const promise = fetchBytes(`${config!.base}/${dir}/${entry.path}`).then((buffer) =>
-    decodeColumns(buffer, entry.columns, entry.rows),
+  return once(inflight, `${dir}/${entry.path}`, () =>
+    fetchBytes(`${config!.base}/${dir}/${entry.path}`).then((buffer) =>
+      decodeColumns(buffer, entry.columns, entry.rows),
+    ),
   );
-  inflight.set(key, promise);
-  // A cached rejection is permanent, and this map is the only thing standing
-  // between a transient 5xx and a year of the record that can never be drawn
-  // again for the life of the page. Dropping the entry costs nothing while the
-  // fetch is in flight - concurrent callers already hold the promise itself -
-  // and leaves the next request free to try again.
-  promise.catch(() => {
-    if (inflight.get(key) === promise) inflight.delete(key);
-  });
-  return promise;
 }
 
 async function anchorFor(year: number): Promise<Columns | null> {
@@ -121,7 +110,7 @@ interface FlipSink {
  * moment a row for `day` is written, `pk[idx]` still holds the state built from
  * every earlier row, so the comparison needs no second snapshot and no second
  * pass. Doing it outside would mean rebuilding the previous day as well and
- * diffing 2.68M bytes.
+ * diffing a byte for every zone.
  */
 function replay(
   pk: Uint8Array,
@@ -197,13 +186,13 @@ function markMoved(visible: Uint8Array, spans: Columns[], from: number, to: numb
  * always a little behind the playhead and the days it is asked for arrive in
  * jumps rather than one at a time.
  *
- * Against a rebuild, which clears 2.68M bytes and then scatters ~1.5M anchor
+ * Against a rebuild, which clears a byte per zone and then scatters the anchor
  * writes across the array in idx order, this is a sequential pass writing the
  * few thousand rows that fall in the span. Sequential beats random by more than
  * the row counts suggest.
  *
- * Deliberately no by-day index: it would turn this into ~3,000 reads instead of
- * 1.4M, but costs 5.6 MB per year and a counting sort, for a pass that is
+ * Deliberately no by-day index: it would turn this into a few thousand reads instead of
+ * the whole year, but costs megabytes per year and a counting sort, for a pass that is
  * already off the critical path once the rebuild is gone. Measure before adding
  * one.
  */

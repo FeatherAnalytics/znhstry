@@ -34,7 +34,7 @@ import brotli
 import httpx
 import numpy as np
 
-from . import config
+from . import atomic, config
 
 log = logging.getLogger(__name__)
 
@@ -66,9 +66,7 @@ def _fetch(name: str) -> dict[str, Any]:
     # Through a temporary, like every other write in the pipeline: a download cut short
     # leaves a file that exists, so the next run trusts the cache and parses a truncated
     # GeoJSON instead of fetching it again.
-    tmp = cache.with_name(cache.name + ".tmp")
-    tmp.write_bytes(response.content)
-    tmp.replace(cache)
+    atomic.write_bytes(cache, response.content)
     return response.json()
 
 

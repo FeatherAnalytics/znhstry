@@ -62,9 +62,9 @@ export function inArea(
  * Mask of zones within `radiusKm` of a point, by great-circle distance.
  *
  * A latitude band runs in front of the haversine, and it is worth the two lines: this
- * walks all 2,682,442 zones on every selection, and a 30-mile circle rejects
+ * walks every zone on every selection, and a 30-mile circle rejects
  * essentially all of them. One subtraction and a comparison per zone turns the trig
- * from 2.68M calls into a few thousand.
+ * from millions of calls into a few thousand.
  *
  * Safe because a degree of latitude is never shorter than 110.574 km, so a band of
  * `radiusKm / 110.574` is always at least as wide as the circle and cannot exclude a

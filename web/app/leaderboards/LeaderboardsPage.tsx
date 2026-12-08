@@ -36,12 +36,15 @@ function WorldTotals({ data, dateIndex }: { data: LeaderboardsPayload; dateIndex
 
 function BoardHeading({ data, board, dateIndex }: { data: LeaderboardsPayload; board: string; dateIndex: number }) {
   const meta = BOARDS.find((b) => b.key === board)!;
+  const dates = boardDates(data, board);
+  const previous = dates[dates.indexOf(dateIndex) - 1];
+  const asOf = `as of ${formatDay(data.dates[dateIndex])}`;
   return (
     <>
       <div style={{ marginBottom: 6 }}>
         <span className="display" style={{ fontSize: 13 }}>{meta.label}</span>
         <span style={{ color: "var(--text-dim)", marginLeft: 8 }}>
-          {[meta.subtitle, `as of ${formatDay(data.dates[dateIndex])}`].filter(Boolean).join(" ")}
+          {[meta.subtitle, previous === undefined ? asOf : `${asOf}, changes since ${formatDay(data.dates[previous])}`].filter(Boolean).join(" ")}
         </span>
       </div>
       {board === "world" ? <WorldTotals data={data} dateIndex={dateIndex} /> : null}

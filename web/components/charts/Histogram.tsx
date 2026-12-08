@@ -17,6 +17,7 @@ import { useState } from "react";
 import type { Bin } from "@/lib/mazStats";
 
 import { MAZ_AMBER } from "./palette";
+import { compactNumber } from "@/lib/number";
 
 interface Props {
   bins: Bin[];
@@ -47,12 +48,6 @@ interface Props {
 
 const PAD = { top: 8, right: 12, bottom: 34, left: 46 };
 
-const compact = (n: number): string =>
-  n >= 1_000_000
-    ? `${(n / 1_000_000).toFixed(n < 10_000_000 ? 1 : 0)}M`
-    : n >= 1_000
-      ? `${(n / 1_000).toFixed(n < 10_000 ? 1 : 0)}k`
-      : `${Math.round(n)}`;
 
 /** Roughly this many x ticks on a linear axis - enough to read, few enough to fit. */
 const LINEAR_TICKS = 5;
@@ -65,7 +60,7 @@ export function Histogram({
   markers = [],
   height = 200,
   scale = "log",
-  format = compact,
+  format = compactNumber,
 }: Props) {
   const [hover, setHover] = useState<number | null>(null);
 
@@ -144,7 +139,7 @@ export function Histogram({
                 fill="var(--text-dim)"
                 className="tabular"
               >
-                {compact(t)}
+                {compactNumber(t)}
               </text>
             </g>
           );
@@ -225,7 +220,7 @@ export function Histogram({
         style={{ fontSize: 11, color: "var(--text-dim)", minHeight: 16, marginTop: 2 }}
       >
         {hover === null ? (
-          `${compact(total)} observations`
+          `${compactNumber(total)} observations`
         ) : (
           <span style={{ color: "var(--text)" }}>
             {format(bins[hover].lo)}–{format(bins[hover].hi)} {xLabel}:{" "}

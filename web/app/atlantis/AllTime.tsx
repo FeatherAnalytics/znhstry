@@ -9,7 +9,6 @@ import { FACTIONS as FACTION_DEFS } from "@/components/charts/palette";
 import {
   factionColor,
   factionHex,
-  compact,
   fetchPlayersDetail,
   STALE_DATA_NOTICE,
   TOP_THREE_UNORDERED,
@@ -20,6 +19,7 @@ import {
   type FactionDetail,
   type PlayerMonthRow,
 } from "./lib";
+import { compactNumber } from "@/lib/number";
 
 const FACTION_ORDER = FACTION_DEFS.map(f => f.label);
 
@@ -180,14 +180,14 @@ function FactionBreakdown({ data, always = false }: { data: PlayerMonthRow[]; al
               <td style={{ ...cellStyle, padding: "4px 8px", color: factionColor(f) }}>{f === "Unconfirmed" ? "Not yet attributed" : f}</td>
               <td className="tabular" style={{ ...cellStyle, padding: "4px 8px", textAlign: "right" }}>{d.launches.toLocaleString("en-US")}</td>
               <td className="tabular" style={{ ...cellStyle, padding: "4px 8px", textAlign: "right" }}>{d.tournaments}</td>
-              <td className="tabular" style={{ ...cellStyle, padding: "4px 8px", textAlign: "right" }}>{d.qredits > 0 ? compact(d.qredits) : "—"}</td>
+              <td className="tabular" style={{ ...cellStyle, padding: "4px 8px", textAlign: "right" }}>{d.qredits > 0 ? compactNumber(d.qredits) : "—"}</td>
             </tr>
           ))}
           <tr style={{ fontWeight: 600 }}>
             <td style={{ ...cellStyle, padding: "4px 8px" }}>Total</td>
             <td className="tabular" style={{ ...cellStyle, padding: "4px 8px", textAlign: "right" }}>{grand.launches.toLocaleString("en-US")}</td>
             <td className="tabular" style={{ ...cellStyle, padding: "4px 8px", textAlign: "right" }}>{grand.tournaments}</td>
-            <td className="tabular" style={{ ...cellStyle, padding: "4px 8px", textAlign: "right" }}>{grand.qredits > 0 ? compact(grand.qredits) : "—"}</td>
+            <td className="tabular" style={{ ...cellStyle, padding: "4px 8px", textAlign: "right" }}>{grand.qredits > 0 ? compactNumber(grand.qredits) : "—"}</td>
           </tr>
         </tbody>
       </table>
@@ -226,11 +226,11 @@ function FactionBarChart(props: { data: FactionMonthVal[]; label: string; allMon
     <div style={{ flex: 1, minWidth: 0 }}>
       <div style={{ display: "flex", justifyContent: "space-between" }}>
         <span className="eyebrow" style={{ fontSize: 10 }}>{props.label}</span>
-        <span className="tabular" style={{ fontSize: 8, color: "var(--text-dim)" }}>{compact(maxV)}</span>
+        <span className="tabular" style={{ fontSize: 9, color: "var(--text-dim)" }}>{compactNumber(maxV)}</span>
       </div>
       <div style={{ position: "relative" }}>
         <div style={{ position: "absolute", top: `${((maxV - medianV) / maxV) * (h - 14)}px`, left: 0, right: 0, borderTop: "1px dashed var(--hairline)", pointerEvents: "none" }}>
-          <span className="tabular" style={{ fontSize: 7, color: "var(--text-dim)", position: "absolute", left: 0, top: -8, background: "var(--ink)", padding: "0 4px", borderRadius: 2 }}>median {compact(medianV)}</span>
+          <span className="tabular" style={{ fontSize: 9, color: "var(--text-dim)", position: "absolute", left: 0, top: -8, background: "var(--ink)", padding: "0 4px", borderRadius: 2 }}>median {compactNumber(medianV)}</span>
         </div>
         <div ref={bar.ref} {...bar.handlers}
           style={{ display: "flex", alignItems: "flex-end", gap: 1, height: h }}>
@@ -271,9 +271,9 @@ function FactionBarChart(props: { data: FactionMonthVal[]; label: string; allMon
             {hm && props.podium.has(hm) ? <span style={{ marginLeft: 6, color: placeColor(props.podium.get(hm)), fontWeight: 600 }}>{placeLabel(props.podium.get(hm))}</span> : null}
             {FACTION_ORDER.map(f => {
               const v = hd.byFaction[f];
-              return v ? <span key={f} style={{ marginLeft: 6, color: factionHex(f) }}>{compact(v)}</span> : null;
+              return v ? <span key={f} style={{ marginLeft: 6, color: factionHex(f) }}>{compactNumber(v)}</span> : null;
             })}
-            {hd.byFaction["Unconfirmed"] ? <span style={{ marginLeft: 6, color: "#7c8798" }}>{compact(hd.byFaction["Unconfirmed"])}</span> : null}
+            {hd.byFaction["Unconfirmed"] ? <span style={{ marginLeft: 6, color: "#7c8798" }}>{compactNumber(hd.byFaction["Unconfirmed"])}</span> : null}
           </>
         ) : null}
       </div>
@@ -332,11 +332,11 @@ function CumulativeLine({ data, label, allMonths, max }: { data: MonthVal[]; lab
             </>
           ) : null}
         </svg>
-        <span className="tabular" style={{ position: "absolute", left: 0, top: 0, fontSize: 8, color: "var(--text-dim)" }}>{compact(top)}</span>
-        <span className="tabular" style={{ position: "absolute", left: 0, top: `${(halfY / h) * 100}%`, fontSize: 7, color: "var(--text-dim)" }}>{compact(cumMax / 2)}</span>
+        <span className="tabular" style={{ position: "absolute", left: 0, top: 0, fontSize: 9, color: "var(--text-dim)" }}>{compactNumber(top)}</span>
+        <span className="tabular" style={{ position: "absolute", left: 0, top: `${(halfY / h) * 100}%`, fontSize: 9, color: "var(--text-dim)" }}>{compactNumber(cumMax / 2)}</span>
         {cumMax < top ? (
           // Above its line, as the median's label is; the halfway label hangs below its own, so close totals never collide.
-          <span className="tabular" style={{ position: "absolute", left: 0, top: yOf(cumMax) - 10, fontSize: 7, color: "var(--text-dim)", background: "var(--ink)", padding: "0 4px", borderRadius: 2 }}>total {compact(cumMax)}</span>
+          <span className="tabular" style={{ position: "absolute", left: 0, top: yOf(cumMax) - 10, fontSize: 9, color: "var(--text-dim)", background: "var(--ink)", padding: "0 4px", borderRadius: 2 }}>total {compactNumber(cumMax)}</span>
         ) : null}
       </div>
       <YearLabels months={months} />
@@ -394,14 +394,14 @@ function YearBars({ data, max }: { data: { year: string; count: number }[]; max?
   const h = 160;
   return (
     <div style={{ flex: "1 1 320px", minWidth: 320 }}>
-      <div className="eyebrow" style={{ fontSize: 10, marginBottom: 2 }}>Per year</div>
+      <div className="eyebrow" style={{ fontSize: 10, marginBottom: 2 }}>Tournaments entered per year</div>
       <div ref={bar.ref} {...bar.handlers} style={{ display: "flex", alignItems: "flex-end", gap: 2, height: h }}>
         {allYears.map((y, i) => {
           const c = countMap.get(y) ?? 0;
           return (
             <div key={y} style={{ display: "flex", flexDirection: "column", alignItems: "center", flex: "1 1 0", minWidth: 20, opacity: bar.index != null && bar.index !== i ? 0.4 : 1 }}>
               <div style={{ width: "80%", maxWidth: 20, height: c > 0 ? (c / maxC) * (h - 20) : 0, background: "var(--text-dim)", borderRadius: 1 }} />
-              <span className="tabular" style={{ fontSize: 7, color: "var(--text-dim)" }}>{y}</span>
+              <span className="tabular" style={{ fontSize: 9, color: "var(--text-dim)" }}>{y}</span>
             </div>
           );
         })}
@@ -465,7 +465,7 @@ function PeakBarChart(props: { data: FactionMonthVal[]; label: string; allMonths
   return (
     <div>
       <FactionBarChart {...props} />
-      {best ? <div style={{ fontSize: 10, color: "var(--text-dim)" }}>Peak: {best.month} ({compact(best.total)})</div> : null}
+      {best ? <div style={{ fontSize: 10, color: "var(--text-dim)" }}>Peak: {best.month} ({compactNumber(best.total)})</div> : null}
     </div>
   );
 }
@@ -521,13 +521,13 @@ function PlayerDetailHeader({ player, filter, onClose }: DetailHeaderProps) {
     <div style={{ display: "flex", alignItems: "baseline", gap: 12, marginBottom: 12, flexWrap: "wrap" }}>
       <button type="button" onClick={onClose} style={{ background: "none", border: "none", color: "var(--text-dim)", cursor: "pointer", fontSize: 16 }}>×</button>
       <span className="display" style={{ fontSize: 16 }}>{player.name}</span>
-      <span style={{ fontSize: 12, color: filter.value ? "var(--text-dim)" : "var(--text)", cursor: "pointer" }}
-        onClick={() => filter.onChange("")}>All</span>
+      <button type="button" style={{ padding: 0, fontSize: 12, color: filter.value ? "var(--text-dim)" : "var(--text)", cursor: "pointer" }}
+        onClick={() => filter.onChange("")}>All</button>
       {player.factions.map(f => (
-        <span key={f}
+        <button type="button" key={f}
           onClick={() => filter.onChange(f)}
-          style={{ color: factionColor(f), fontSize: 12, cursor: "pointer", opacity: !filter.value || filter.value === f ? 1 : 0.4 }}
-        >{f}</span>
+          style={{ padding: 0, color: factionColor(f), fontSize: 12, cursor: "pointer", opacity: !filter.value || filter.value === f ? 1 : 0.4 }}
+        >{f}</button>
       ))}
     </div>
   );
@@ -567,7 +567,7 @@ function PlayerDetailTable({ rows, detailSort, toggleDetailSort, dArrow }: {
               <td className="tabular" style={{ ...cellStyle, textAlign: "right" }}>{launches.toLocaleString("en-US")}</td>
               <td className="tabular" style={{ ...cellStyle, textAlign: "right" }}>{kills.toLocaleString("en-US")}</td>
               <td className="tabular" style={{ ...cellStyle, textAlign: "right" }}>{lost.toLocaleString("en-US")}</td>
-              <td className="tabular" style={{ ...cellStyle, textAlign: "right" }}>{qredits != null && qredits > 0 ? compact(qredits) : "—"}</td>
+              <td className="tabular" style={{ ...cellStyle, textAlign: "right" }}>{qredits != null && qredits > 0 ? compactNumber(qredits) : "—"}</td>
               <td style={{ ...cellStyle, color: "var(--text-dim)" }}>{source}</td>
             </tr>
           ))}
@@ -646,6 +646,8 @@ export default function AllTime({ index }: Props) {
   );
 }
 
+const PLAYERS_PAGE = 200;
+
 function PlayersTable({ filtered, filter, onFilterChange, sortCol, sortAsc, toggleSort, arrow, onPlayerClick }: {
   filtered: (AllTimePlayer & { rank: number })[];
   filter: string;
@@ -657,6 +659,8 @@ function PlayersTable({ filtered, filter, onFilterChange, sortCol, sortAsc, togg
   onPlayerClick: (name: string) => void;
 }) {
   const sortProps = { sortCol, sortAsc, toggleSort, arrow };
+  const [limit, setLimit] = useState(PLAYERS_PAGE);
+  const shown = filtered.slice(0, limit);
   return (
     <>
       <div style={{ display: "flex", alignItems: "baseline", gap: 12, marginBottom: 8, flexWrap: "wrap" }}>
@@ -691,10 +695,12 @@ function PlayersTable({ filtered, filter, onFilterChange, sortCol, sortAsc, togg
             </tr>
           </thead>
           <tbody>
-            {filtered.map(r => (
+            {shown.map(r => (
               <tr key={r.name}>
                 <td className="tabular" style={{ ...cellStyle, textAlign: "right", color: "var(--text-dim)" }}>{r.rank}</td>
-                <td style={{ ...cellStyle, cursor: "pointer" }} onClick={() => onPlayerClick(r.name)}>{r.name}</td>
+                <td style={cellStyle}>
+                  <button type="button" onClick={() => onPlayerClick(r.name)} style={{ padding: 0, color: "var(--text)", cursor: "pointer" }}>{r.name}</button>
+                </td>
                 <td style={cellStyle}><FactionsCell factions={r.factions} unattributed={r.unattributed ?? 0} /></td>
                 <td className="tabular" style={{ ...cellStyle, textAlign: "right" }}>{r.launches.toLocaleString("en-US")}</td>
                 <td className="tabular" style={{ ...cellStyle, textAlign: "right" }}>{r.tournaments}</td>
@@ -705,13 +711,21 @@ function PlayersTable({ filtered, filter, onFilterChange, sortCol, sortAsc, togg
                 <td className="tabular" style={{ ...cellStyle, textAlign: "right", color: "var(--text-dim)" }}>{r.first_month}</td>
                 <td className="tabular" style={{ ...cellStyle, textAlign: "right", color: "var(--text-dim)" }}>{r.last_month}</td>
                 <td className="tabular" style={{ ...cellStyle, textAlign: "right" }}>
-                  {r.qredits != null && r.qredits > 0 ? compact(r.qredits) : "—"}
+                  {r.qredits != null && r.qredits > 0 ? compactNumber(r.qredits) : "—"}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      {shown.length < filtered.length ? (
+        <div style={{ marginTop: 12, color: "var(--text-dim)", fontSize: 12 }}>
+          Showing {shown.length.toLocaleString("en-US")} of {filtered.length.toLocaleString("en-US")} players.{" "}
+          <button type="button" onClick={() => setLimit(limit + PLAYERS_PAGE)} style={{ padding: 0, color: "var(--text)", cursor: "pointer", textDecoration: "underline" }}>
+            Show {PLAYERS_PAGE} more
+          </button>
+        </div>
+      ) : null}
     </>
   );
 }

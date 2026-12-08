@@ -15,11 +15,9 @@ import type { ShardEntry } from "./format";
 
 export type { ColumnSpec, Columns, Dtype, ShardEntry } from "./format";
 export {
-  dataUrl,
   dateToDay,
   dayToDate,
   factionOf,
-  fetchBytes,
   loadShard,
   magnitudeOf,
   yearOfDay,
@@ -53,7 +51,6 @@ export interface Meta {
     zone_count: number;
     /** Zones that have ever held a bot; the rest are real but never played. */
     active_count: number;
-    radius_km: number | null;
   };
   day_epoch: string;
   date_range: [string, string];
@@ -126,13 +123,6 @@ export function zoneIdentity(
   };
 }
 
-export async function loadMeta(base: string): Promise<Meta> {
-  const { dataUrl } = await import("./format");
-  const response = await fetch(dataUrl(`${base}/meta.json`));
-  if (!response.ok) throw new Error(`${response.status} for meta.json`);
-  return response.json();
-}
-
 /**
  * Upstream ZoneIds, in index order.
  *
@@ -144,11 +134,4 @@ export async function loadMeta(base: string): Promise<Meta> {
 export async function loadZoneIds(base: string, entry: ShardEntry): Promise<Int32Array> {
   const { loadShard } = await import("./format");
   return (await loadShard(base, entry)).zone_id as Int32Array;
-}
-
-export async function loadJson<T>(base: string, path: string): Promise<T> {
-  const { dataUrl } = await import("./format");
-  const response = await fetch(dataUrl(`${base}/${path}`));
-  if (!response.ok) throw new Error(`${response.status} for ${path}`);
-  return response.json();
 }

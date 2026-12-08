@@ -7,10 +7,10 @@ import {
   factionColor,
   factionHex,
   holderOf,
-  compact,
   FACTION_ORDER,
   type MonthPayload,
 } from "./lib";
+import { compactNumber } from "@/lib/number";
 
 interface Props {
   zoneKey: string;
@@ -71,8 +71,8 @@ function deltaCell(value: number, faction: string): CSSProperties {
 }
 
 function formatDelta(n: number): string {
-  if (n > 0) return `+${compact(n)}`;
-  if (n < 0) return `−${compact(Math.abs(n))}`;
+  if (n > 0) return `+${compactNumber(n)}`;
+  if (n < 0) return `−${compactNumber(Math.abs(n))}`;
   return "0";
 }
 

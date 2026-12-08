@@ -9,10 +9,10 @@ import {
   formatObs,
   factionColor,
   factionHex,
-  compact,
   type MonthPayload,
   type Interval,
 } from "./lib";
+import { compactNumber } from "@/lib/number";
 
 interface Props {
   faction: string;
@@ -95,7 +95,7 @@ function GainsBars({ intervals, hourRates, obsTs, color }: { intervals: Interval
                 x={(x1 + x2) / 2}
                 y={PAD.top + plotH - barH - 3}
                 textAnchor="middle"
-                fontSize={8}
+                fontSize={9}
                 fill="var(--text)"
                 className="tabular"
               >
@@ -110,8 +110,8 @@ function GainsBars({ intervals, hourRates, obsTs, color }: { intervals: Interval
       {hovered ? (
         <>
           {formatObs(obsTs[hovered.prevIndex])} to {formatObs(obsTs[hovered.index])}
-          <span style={{ color: "var(--text)", marginLeft: 8 }}>+{compact(hovered.gained)}</span>
-          <span style={{ marginLeft: 8 }}>{compact(hourRates[hovered.index] ?? 0)} over the 60 minutes to here</span>
+          <span style={{ color: "var(--text)", marginLeft: 8 }}>+{compactNumber(hovered.gained)}</span>
+          <span style={{ marginLeft: 8 }}>{compactNumber(hourRates[hovered.index] ?? 0)} over the 60 minutes to here</span>
         </>
       ) : null}
     </div>
@@ -155,7 +155,7 @@ export default function PlayerDetail({ faction, playerName, month, obsTimestamps
         <span style={{ color: factionColor(faction) }}>{faction}</span>
         {data.qredits ? (
           <span className="tabular" style={{ color: "var(--text-dim)" }}>
-            {compact(data.qredits)} qredits ({share}% of faction)
+            {compactNumber(data.qredits)} qredits ({share}% of faction)
             {!month.is_finished ? " est." : ""}
           </span>
         ) : null}

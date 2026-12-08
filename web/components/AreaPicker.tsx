@@ -92,7 +92,7 @@ export function AreaPicker({ lookups, geometry, version, selected, onSelect }: P
   const [highlight, setHighlight] = useState(0);
   const boxRef = useRef<HTMLDivElement>(null);
 
-  // Recount only while the picker is open. Walking 2.7M zones on every tile
+  // Recount only while the picker is open. Walking every zone on every tile
   // that lands would spend the whole load doing it.
   const areas = useMemo(
     () => (open && lookups && geometry ? buildIndex(lookups, geometry) : []),

@@ -22,6 +22,8 @@ export function SiteNav() {
         <Link
           key={page.href}
           href={page.href}
+          // Without this every page downloads every other page's code, the map's included.
+          prefetch={false}
           aria-current={here === trimSlash(page.href) ? "page" : undefined}
         >
           {page.label}

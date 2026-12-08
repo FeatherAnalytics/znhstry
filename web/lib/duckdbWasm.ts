@@ -11,6 +11,7 @@
  */
 import type * as duckdbTypes from "@duckdb/duckdb-wasm";
 import { DATA_ROOT } from "./dataOrigin";
+import { loadJson } from "./format";
 
 export type Connection = Awaited<ReturnType<duckdbTypes.AsyncDuckDB["connect"]>>;
 export type ResultTable = Awaited<ReturnType<Connection["query"]>>;
@@ -46,14 +47,6 @@ export interface Warehouse {
 }
 
 const MARTS = `${DATA_ROOT}/marts`;
-
-async function readMeta(): Promise<MartsMeta> {
-  const response = await fetch(`${MARTS}/_meta.json`);
-  if (!response.ok) {
-    throw new Error(`${MARTS}/_meta.json answered ${response.status}`);
-  }
-  return (await response.json()) as MartsMeta;
-}
 
 async function instantiate(): Promise<Connection> {
   // The browser entry by path: the bare package name resolves to the Node
@@ -134,7 +127,7 @@ const wrapError = (label: string) => (error: unknown) => {
 async function open(): Promise<Warehouse> {
   const [conn, meta] = await Promise.all([
     instantiate().catch(wrapError("Loading DuckDB")),
-    readMeta().catch(wrapError(`Reading ${MARTS}/_meta.json`)),
+    loadJson<MartsMeta>(`${MARTS}/_meta.json`).catch(wrapError(`Reading ${MARTS}/_meta.json`)),
   ]);
   return { conn, meta, bind: makeBinder(conn, meta) };
 }

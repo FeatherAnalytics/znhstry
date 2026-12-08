@@ -133,7 +133,7 @@ export function WindowPicker({
         onClick={() => onEmptyOnly(!emptyOnly)}
         aria-pressed={emptyOnly}
         style={{ ...chip(emptyOnly), flexShrink: 0 }}
-        title="Show only zones holding no bots, including the 1.09M never played"
+        title="Show only zones holding no bots, including those never played"
       >
         Only empty
       </button>

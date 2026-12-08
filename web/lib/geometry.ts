@@ -6,12 +6,12 @@
  * itself. The grid exists only so the patch of world you are looking at can
  * arrive before Antarctica does.
  *
- * Two files per tile, fetched together so a tile is never on screen uncoloured:
+ * Two files per tile, fetched together so a tile is never on screen uncolored:
  *
  *   tiles/  every zone in the tile - position, region, country, and whether it
  *           has ever held a bot. One file, not one per kind of zone: splitting
  *           played from never-played meant a zone crossing between them changed
- *           two files, and drew all the grey on top of all the colour.
+ *           two files, and drew all the empty dots on top of all the color.
  *   paint/  one byte each - faction in the top two bits, a log bucket for size
  *           in the low six. Row-aligned to tiles/, and the reason the map can be
  *           complete and correct with no history loaded at all.
@@ -140,8 +140,8 @@ export class ZoneDisplay {
 /**
  * Everything static about every zone, filled in tile by tile.
  *
- * Arrays keyed by idx are allocated up front for the whole world - 2.68M
- * entries is about 30 MB, cheaper than growing and copying - and coordinates
+ * Arrays keyed by idx are allocated up front for the whole world - tens of
+ * megabytes, cheaper than growing and copying - and coordinates
  * start as NaN so an unloaded zone fails a bounds test rather than sitting at
  * (0, 0) in the Gulf of Guinea.
  */
@@ -247,7 +247,7 @@ function absorbPositions(
  * body is shorter than the tile claims, and the loader used to swallow that - so a
  * short paint file left every zone in the tile at pk 0, which draws as an empty zone.
  * Positions are absorbed first and succeed, so the symptom was a region present in
- * grey with none of its colour, and nothing said why. Checking here makes the message
+ * the empty-zone color with none of its own, and nothing said why. Checking here makes the message
  * name the tile and the two numbers that disagree.
  *
  * `apply` is false when the display buffer no longer stands at the date `paint/`
@@ -359,7 +359,7 @@ export function loadGeometry(options: LoaderOptions): LoaderHandle {
         } catch (error) {
           // One missing file is a hole in the map, not a dead page - but it is
           // still a hole, and swallowing it silently is how a tile of Ukraine
-          // rendered in grey with none of its colour and nothing said why.
+          // rendered as empty with none of its color and nothing said why.
           console.warn(`znhstry: ${stage} tile ${tile.name} failed —`, error);
         }
         if (!cancelled) onTile(stage, pending.length);
@@ -370,11 +370,11 @@ export function loadGeometry(options: LoaderOptions): LoaderHandle {
 
   const done = (async () => {
     // Every zone in the tile, positions and paint together, so a tile is never
-    // on screen uncoloured. Two requests, one await, so the pair lands as a unit
+    // on screen uncolored. Two requests, one await, so the pair lands as a unit
     // and the second does not queue behind another tile's first.
     //
     // One pass, not two. Terrain used to load in a second stage after the played
-    // world, which meant every grey dot drew on top of every coloured one, and a
+    // world, which meant every empty dot drew on top of every colored one, and a
     // zone played for the first time moved between two files that are both served
     // immutable. Merged, they interleave in the tile's own spatial order and a
     // first play only changes a byte of paint.
@@ -400,7 +400,7 @@ export function loadGeometry(options: LoaderOptions): LoaderHandle {
       },
     );
 
-    // One pass only. Names are 12.6 MB for a readout most visits never ask for,
+    // One pass only. Names are a large tree for a readout most visits never ask for,
     // so they are fetched a block at a time on hover; see lib/names.ts.
   })();
 

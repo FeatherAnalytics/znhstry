@@ -214,7 +214,7 @@ export default function TemplateForm({
   const [note, setNote] = useState<string | null>(null);
   const permission = useGeolocationState();
 
-  // dim_country: 246 rows, a few KB. Replaces a distinct scan of dim_zone's 61 MB file.
+  // dim_country: one row per country, a few KB. Replaces a distinct scan of the whole of dim_zone.
   useEffect(() => {
     if (warehouse === null || countries.length > 0) return;
     let live = true;

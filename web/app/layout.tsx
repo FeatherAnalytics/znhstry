@@ -26,6 +26,8 @@ const sans = IBM_Plex_Sans({
 });
 
 export const metadata: Metadata = {
+  // Open Graph image URLs are absolute, and without a base they are built on localhost.
+  metadataBase: new URL("https://znhstry.com"),
   title: "Zone History",
   description: "Every zone in QONQR, colored by the faction holding it",
   icons: { icon: "/icon.svg" },

@@ -2,7 +2,7 @@
  * Bot counts over time, for whatever the reader has selected.
  *
  * The export precomputes these at three grains and this reads them. Computing
- * them on the client instead means holding all 9.88M events in memory and
+ * them on the client instead means holding the whole event stream in memory and
  * walking them on every filter change, which is the single requirement that
  * would put the whole event stream back on the critical path.
  *
@@ -19,6 +19,7 @@
  */
 
 import { fetchBytes, decodeColumns, type ColumnSpec, type Columns } from "./format";
+import { once } from "./once";
 
 export interface HistorySeries {
   days: Int32Array;
@@ -53,14 +54,7 @@ export interface AreaSeriesMeta {
 const cache = new Map<string, Promise<Columns>>();
 
 function fetchColumns(url: string, spec: ColumnSpec[], rows: number): Promise<Columns> {
-  const existing = cache.get(url);
-  if (existing) return existing;
-  const promise = fetchBytes(url).then((buffer) => decodeColumns(buffer, spec, rows));
-  promise.catch(() => {
-    if (cache.get(url) === promise) cache.delete(url);
-  });
-  cache.set(url, promise);
-  return promise;
+  return once(cache, url, () => fetchBytes(url).then((buffer) => decodeColumns(buffer, spec, rows)));
 }
 
 export function loadAreaSeries(base: string, entry: AreaSeriesEntry): Promise<Columns> {

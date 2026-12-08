@@ -1,4 +1,5 @@
 import { FACTIONS } from "@/components/charts/palette";
+import { loadJson } from "@/lib/format";
 
 export interface AtlantisIndex {
   tournaments: TournamentSummary[];
@@ -77,10 +78,8 @@ export function placeLabel(place: number | null | undefined): string | null {
   return ["Top 3", "1st", "2nd", "3rd"][place] ?? null;
 }
 
-export async function fetchPlayersDetail(base: string): Promise<Record<string, PlayerMonthRow[]>> {
-  const res = await fetch(`${base}/atlantis/players.json.br`);
-  if (!res.ok) throw new Error(`players: ${res.status}`);
-  return res.json();
+export function fetchPlayersDetail(base: string): Promise<Record<string, PlayerMonthRow[]>> {
+  return loadJson(`${base}/atlantis/players.json.br`);
 }
 
 export interface MonthPayload {
@@ -125,9 +124,7 @@ export interface Interval {
 }
 
 export async function fetchIndex(base: string): Promise<AtlantisIndex> {
-  const res = await fetch(`${base}/atlantis/index.json.br`);
-  if (!res.ok) throw new Error(`index: ${res.status}`);
-  return normalizeIndex(await res.json());
+  return normalizeIndex(await loadJson(`${base}/atlantis/index.json.br`));
 }
 
 // The site and the data deploy separately: a merge redeploys the page at once while the
@@ -164,10 +161,9 @@ function normalizeIndex(raw: AtlantisIndex): AtlantisIndex {
 
 export const STALE_DATA_NOTICE = "Data is updating; the newest export publishes overnight.";
 
-export async function fetchMonth(base: string, month: string): Promise<MonthPayload> {
-  const res = await fetch(`${base}/atlantis/${month}.json.br`);
-  if (!res.ok) throw new Error(`${month}: ${res.status}`);
-  return res.json();
+/** One month's payload: a `MonthPayload` for a collected board, a `DerivedMonthPayload` otherwise. */
+export function fetchMonth<T = MonthPayload>(base: string, month: string): Promise<T> {
+  return loadJson<T>(`${base}/atlantis/${month}.json.br`);
 }
 
 export function parseObsTimestamps(observations: string[]): number[] {
@@ -431,17 +427,4 @@ export function mergedTournaments(index: AtlantisIndex): AnyTournament[] {
 
 export function isDerived(t: AnyTournament): t is DerivedTournamentSummary {
   return t.source === "reports";
-}
-
-export async function fetchDerivedMonth(base: string, month: string): Promise<DerivedMonthPayload> {
-  const res = await fetch(`${base}/atlantis/${month}.json.br`);
-  if (!res.ok) throw new Error(`${month}: ${res.status}`);
-  return res.json();
-}
-
-export function compact(n: number): string {
-  if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(2)}B`;
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(n < 10_000 ? 1 : 0)}k`;
-  return `${Math.round(n)}`;
 }

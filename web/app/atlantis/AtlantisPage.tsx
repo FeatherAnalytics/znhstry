@@ -7,7 +7,6 @@ import { BASE } from "@/lib/dataOrigin";
 import {
   fetchIndex,
   fetchMonth,
-  fetchDerivedMonth,
   mergedTournaments,
   isDerived,
   parseObsTimestamps,
@@ -165,10 +164,7 @@ export default function AtlantisPage() {
     const refreshing = shownMonth.current === resolvedMonth;
     if (!refreshing) setMonthData(null);
     shownMonth.current = resolvedMonth;
-    const fetcher = derivedSelected
-      ? fetchDerivedMonth(BASE, resolvedMonth)
-      : fetchMonth(BASE, resolvedMonth);
-    fetcher.then(
+    fetchMonth<MonthPayload | DerivedMonthPayload>(BASE, resolvedMonth).then(
       (m) => { if (live) setMonthData(m); },
       (err: unknown) => { if (live && !refreshing) setError(err instanceof Error ? err.message : String(err)); },
     );

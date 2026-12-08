@@ -8,15 +8,15 @@
  * What arrives, in order, and what each unlocks:
  *
  *   played tiles   positions + paint together, nearest first. The map is
- *                  complete and correctly coloured for today after this, with
+ *                  complete and correctly colored for today after this, with
  *                  nothing else fetched at all.
- *   terrain        the 1.09M zones never played. Always grey.
+ *   terrain        the zones never played. Always the uncaptured blue.
  *   display        one anchor and one year of the display stream, ≤ 3.16 MB,
  *                  which is everything needed to draw any date in the record.
  *                  Not fetched until a date `paint/` cannot answer is asked for.
  *
  * Nothing here carries exact per-faction counts. Those would be 71.5 MB to
- * rebuild for 2.68M zones, of which the map keeps only a colour and a radius;
+ * rebuild for every zone, of which the map keeps only a color and a radius;
  * they come from `zone_history/` instead, one ~35 KB block at a time, for the
  * single zone a reader is pointing at.
  *
@@ -24,8 +24,8 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { loadJson, loadMeta, loadZoneIds, type Lookups, type Meta, type SparseSeries } from "./data";
-import { lastCompleteDay } from "./format";
+import { loadZoneIds, type Lookups, type Meta, type SparseSeries } from "./data";
+import { lastCompleteDay, loadJson } from "./format";
 import { loadGeometry, ZoneDisplay, ZoneGeometry, type LoaderHandle, type LoadStage } from "./geometry";
 import { windowStart, type ReadMode, type WindowKey } from "./windows";
 import type { StateMessage, WorkerResponse } from "./displayProtocol";
@@ -34,7 +34,7 @@ export interface LoadProgress {
   stage: LoadStage | "meta" | "done";
   /** Zones whose position is on screen. */
   zones: number;
-  /** True once every played zone is drawn in its faction colour. */
+  /** True once every played zone is drawn in its faction color. */
   playedReady: boolean;
   /** True once the display stream has answered for a date at least once. */
   historyReady: boolean;
@@ -53,8 +53,8 @@ export interface LoadProgress {
  * Repaints are batched to about five a second.
  *
  * deck.gl re-uploads the position buffer whenever the row count changes, and
- * there are 475 tiles. Repainting per tile would push a growing 21 MB buffer
- * to the GPU 475 times; at five a second the load looks continuous and costs a
+ * there are well over a hundred tiles. Repainting per tile would push a growing buffer
+ * to the GPU once for each; at five a second the load looks continuous and costs a
  * fraction of that.
  */
 const REPAINT_INTERVAL_MS = 200;
@@ -255,7 +255,7 @@ export function useZoneData(
     let cancelled = false;
 
     (async () => {
-      const m = await loadMeta(base);
+      const m = await loadJson<Meta>(`${base}/meta.json`);
       if (cancelled) return;
 
       const geo = new ZoneGeometry(m.scope.zone_count);
@@ -267,13 +267,13 @@ export function useZoneData(
       setDisplay(disp);
       setProgress((p) => ({ ...p, stage: "zones" }));
 
-      loadJson<Lookups>(base, m.lookups.path)
+      loadJson<Lookups>(`${base}/${m.lookups.path}`)
         .then((l) => !cancelled && setLookups(l))
         .catch(() => undefined);
       loadZoneIds(base, m.zone_ids)
         .then((ids) => !cancelled && setZoneIds(ids))
         .catch(() => undefined);
-      loadJson<SparseSeries>(base, m.series.scope_daily.path)
+      loadJson<SparseSeries>(`${base}/${m.series.scope_daily.path}`)
         .then((s) => {
           if (cancelled || !s.rows.length) return;
           setSeries(s);

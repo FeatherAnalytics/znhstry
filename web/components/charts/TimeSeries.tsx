@@ -17,6 +17,7 @@
 import { useMemo, useRef, useState } from "react";
 
 import { MAZ_AMBER } from "./palette";
+import { compactNumber } from "@/lib/number";
 
 interface Props {
   day: ArrayLike<number>;
@@ -32,12 +33,6 @@ interface Props {
 
 const PAD = { top: 10, right: 12, bottom: 26, left: 52 };
 
-const compact = (n: number): string =>
-  n >= 1_000_000
-    ? `${(n / 1_000_000).toFixed(1)}M`
-    : n >= 1_000
-      ? `${(n / 1_000).toFixed(n < 10_000 ? 1 : 0)}k`
-      : `${Math.round(n)}`;
 
 export function TimeSeries({
   day,
@@ -70,7 +65,7 @@ export function TimeSeries({
 
     let smoothPath = "";
     if (smooth > 1 && n > smooth) {
-      // Running sum rather than a window per point: 4,599 samples either way,
+      // Running sum rather than a window per point: a few thousand samples either way,
       // but this stays linear if the series ever gets finer than a day.
       let running = 0;
       for (let i = 0; i < n; i++) {
@@ -146,7 +141,7 @@ export function TimeSeries({
               fill="var(--text-dim)"
               className="tabular"
             >
-              {compact(t)}
+              {compactNumber(t)}
             </text>
           </g>
         ))}

@@ -1,6 +1,8 @@
 /** `players/index.json.br` and `players/<shard>.json.br`, written by `_export_players`. */
 
 import { factionColor, type PlayerMonthRow } from "../atlantis/lib";
+import { loadJson } from "@/lib/format";
+import { once } from "@/lib/once";
 
 export interface IndexEntry {
   name: string;
@@ -34,9 +36,9 @@ interface Shard {
 }
 
 export async function fetchIndex(base: string): Promise<IndexEntry[]> {
-  const res = await fetch(`${base}/players/index.json.br`);
-  if (!res.ok) throw new Error(`players: ${res.status}`);
-  const { factions, shards } = (await res.json()) as { factions: string[]; shards: [string, number][][] };
+  const { factions, shards } = await loadJson<{ factions: string[]; shards: [string, number][][] }>(
+    `${base}/players/index.json.br`,
+  );
   return shards
     .flatMap((rows, shard) => rows.map(([name, f]) => ({ name, key: name.toLowerCase(), faction: factions[f] ?? null, shard })))
     .sort((a, b) => a.key.localeCompare(b.key));
@@ -46,17 +48,7 @@ const shards = new Map<string, Promise<Shard>>();
 
 function fetchShard(base: string, shard: number): Promise<Shard> {
   const url = `${base}/players/${shard}.json.br`;
-  let pending = shards.get(url);
-  if (!pending) {
-    pending = fetch(url).then((res) => {
-      if (!res.ok) throw new Error(`players/${shard}: ${res.status}`);
-      return res.json() as Promise<Shard>;
-    });
-    // One transient failure must not make the shard unloadable for the life of the page.
-    pending.catch(() => shards.delete(url));
-    shards.set(url, pending);
-  }
-  return pending;
+  return once(shards, url, () => loadJson<Shard>(url));
 }
 
 export interface Player extends PlayerDetail {

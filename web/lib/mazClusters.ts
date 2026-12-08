@@ -1,28 +1,23 @@
 /**
  * Grouping a MAZ day's zones by distance rather than by administrative label.
  *
- * This is the browser half of `pipeline/src/znhstry/distance.py`. The two are
- * kept in step by having the same values and the same rules, not by any
- * mechanism - the same arrangement `EARTH_RADIUS_KM` already has between
- * `config.py` and `lib/series.ts`. Change one and change the other.
- *
  * **Why it is here and not precomputed in the export.** The clusters are a
  * function of coordinates the viewer already holds at the same `idx`, and
  * `CLAUDE.md` is explicit that a second copy of a coordinate is a second chance
  * to disagree. Computing them from the tiles the map itself draws means the
  * bench and the map can never tell different stories about where a zone is.
  *
- * The cost is that a page wanting clusters has to fetch the geometry - 9.27 MB
- * across 168 tiles, the same bytes the map loads. `loadZoneCoords` therefore
+ * The cost is that a page wanting clusters has to fetch the geometry - all
+ * 168 tiles, the same bytes the map loads. `loadZoneCoords` therefore
  * keeps only the zones it was asked about and drops every other row as it goes,
- * so the 2.68M-zone world becomes a map of about 11,700 entries.
+ * so the whole world becomes a map of only the zones that were ever a MAZ.
  */
 
 import { fetchBytes, decodeColumns, requireRows, type ColumnSpec } from "./format";
 import { haversineKm } from "./series";
 
 /**
- * Thirty miles, in kilometres. Must equal `config.NEIGHBORHOOD_KM`.
+ * Thirty miles, in kilometres.
  *
  * The scale at which a group of zones is one neighborhood fight rather than a
  * region's population showing through, and deliberately the same number the map

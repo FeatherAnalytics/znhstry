@@ -47,13 +47,10 @@ function MonthRow(props: { t: AnyTournament; onClick: () => void }) {
   return (
     <tr onClick={props.onClick} style={{ cursor: "pointer" }}>
       <td style={{ ...cellStyle, fontWeight: 600 }}>
-        {t.month}
+        {/* The row's click handler does the work; the button is what the keyboard reaches. */}
+        <button type="button" style={{ padding: 0, color: "inherit", font: "inherit", cursor: "pointer" }}>{t.month}</button>
         {isDerivedRow(t) ? <span style={{ color: "var(--text-dim)", fontWeight: 400, marginLeft: 6, fontSize: 10 }}>derived</span> : null}
-      </td>
-      <td style={cellStyle}>
-        {t.winner
-          ? <span style={{ color: factionColor(t.winner) }}>{t.winner}</span>
-          : <span style={{ color: "var(--text-dim)" }}>In progress</span>}
+        {t.winner ? null : <span style={{ color: "var(--text-dim)", fontWeight: 400, marginLeft: 6, fontSize: 10 }}>in progress</span>}
       </td>
       <td style={cellStyle}><PlacementCell placement={t.placements[0]} /></td>
       <td style={cellStyle}><PlacementCell placement={t.placements[1]} /></td>
@@ -97,7 +94,6 @@ function MonthTable(props: { tournaments: AnyTournament[]; onMonthClick: (m: str
         <thead>
           <tr>
             <th className="eyebrow" style={{ ...cellStyle, textAlign: "left", cursor: "pointer", userSelect: "none" }} onClick={() => toggle("month")}>Month{arrow("month")}</th>
-            <th className="eyebrow" style={{ ...cellStyle, textAlign: "left" }}>Winner</th>
             <th className="eyebrow" style={{ ...cellStyle, textAlign: "left" }}>1st</th>
             <th className="eyebrow" style={{ ...cellStyle, textAlign: "left" }}>2nd</th>
             <th className="eyebrow" style={{ ...cellStyle, textAlign: "left" }}>3rd</th>

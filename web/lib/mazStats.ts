@@ -8,7 +8,7 @@
  * separately by whoever needs them.
  *
  * **This covers mapped MAZ only.** The export builds it from `fct_zone_battles`,
- * which excludes the 15,837 tournament reports because they have no coordinates.
+ * which excludes the tournament reports because they have no coordinates.
  * Tournament zones carry the heaviest fighting in the game - a median 36 active
  * players against 6 - so any figure derived from here describes the mapped world
  * and must say so.
@@ -35,7 +35,7 @@ export interface MazStats {
    * them between 2019-07-01 and 2019-09-11, always with the total higher. The
    * faction *player* columns fail on the same rows, which is what shows it to be
    * the whole per-faction block arriving partial rather than anything about
-   * launches. Outside the window both splits are exact on all 60,496 reports.
+   * launches. Outside the window both splits are exact on every report.
    *
    * It is not a top-N player cap and not a zeroed faction - see
    * `stg_battlestats` for what was measured and ruled out. Anything computing a
@@ -206,7 +206,7 @@ export interface DailySeries {
  * One value per MAZ day, summed over that day's reports.
  *
  * A raw daily sum mixes days of different sizes: the top ten is exactly ten
- * reports on 3,452 of 4,599 days but runs to fourteen on a few, so `reports`
+ * reports on most days but runs to fourteen on a few, so `reports`
  * comes back alongside the total and a per-report rate is one division away.
  */
 export function dailyTotals(stats: MazStats, values: ArrayLike<number>): DailySeries {

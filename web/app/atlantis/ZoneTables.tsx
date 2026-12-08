@@ -6,11 +6,11 @@ import {
   factionColor,
   factionHex,
   holderOf,
-  compact,
   FACTION_ORDER,
   type MonthPayload,
   type ZoneData,
 } from "./lib";
+import { compactNumber } from "@/lib/number";
 
 interface Props {
   month: MonthPayload;
@@ -121,7 +121,7 @@ function ZoneRow({ zoneKey, zone, lastIdx, onClick, children }: {
         </div>
       </td>
       {FACTION_ORDER.map((faction) => (
-        <td key={faction} className="tabular zone-count">{compact(botsOf(zone, faction)[lastIdx] ?? 0)}</td>
+        <td key={faction} className="tabular zone-count">{compactNumber(botsOf(zone, faction)[lastIdx] ?? 0)}</td>
       ))}
       <td className="zone-holder">{holderLabel}</td>
       {children ? <td className="zone-trend">{children}</td> : null}
@@ -140,7 +140,7 @@ export default function ZoneTables({ month, obsTimestamps, onZoneClick }: Props)
       <div className="display" style={{ fontSize: 13, marginBottom: 4 }}>Zones</div>
       {hasTrend ? (
         <div style={{ color: "var(--text-dim)", fontSize: 11, marginBottom: 14 }}>
-          Trend shows each faction&apos;s bots over the tournament. Every row shares one scale, 0 to {compact(peak)}.
+          Trend shows each faction&apos;s bots over the tournament. Every row shares one scale, 0 to {compactNumber(peak)}.
         </div>
       ) : null}
       {GROUPS.map(([group, keys]) => {

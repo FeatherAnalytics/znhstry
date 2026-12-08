@@ -14,7 +14,7 @@
  * growth of the game and hides the composition entirely.
  *
  * Smoothed by a trailing mean by default. Daily MAZ shares come from ten reports
- * against a world of 2.68M zones, so the raw series is mostly sampling noise and
+ * against a world of millions of zones, so the raw series is mostly sampling noise and
  * a stacked area of it is three ribbons of static. The window is stated on the
  * chart rather than left implicit.
  */
@@ -186,7 +186,7 @@ export function StackedShare({
 
         {/* A 2px surface gap between neighbouring fills, so the boundary between
             two saturated bands is a hairline of the surface rather than a seam
-            where the two colours touch and vibrate. */}
+            where the two colors touch and vibrate. */}
         {paths.map((d, i) => (
           <path
             key={bands[i].label}
@@ -231,8 +231,8 @@ export function StackedShare({
 
       {/* Always present for three series, and direct-labelled with the value at
           the cursor: the faction hues clear the CVD floor by a hair, so identity
-          never rests on colour alone. Text stays in ink tokens; the swatch
-          carries the colour. */}
+          never rests on color alone. Text stays in ink tokens; the swatch
+          carries the color. */}
       <div
         className="tabular"
         style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 11, marginTop: 6 }}

@@ -6,7 +6,8 @@ name: Deploy the Atlantis trigger
 # the Worker: the site is deploy.yml and the data is nightly.yml and atlantis.yml.
 #
 # The Worker needs one secret, a fine-grained GitHub token with Actions: Read and write on
-# this repository. It is pushed from the repository secret ATLANTIS_DISPATCH_TOKEN on every
+# this repository and on FeatherAnalytics/featheranalytics.github.io, whose deploy it starts
+# on the 10th of each month. It is pushed from the repository secret ATLANTIS_DISPATCH_TOKEN on every
 # deploy, so rotating it is: update the repository secret, re-run this workflow.
 
 on:

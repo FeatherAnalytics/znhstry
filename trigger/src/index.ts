@@ -11,6 +11,8 @@
  * reports arrived, so a doubled nightly republishes in that case — harmless, not a no-op.
  *
  * The player-refresh batch rides the Atlantis cron instead of adding its own: the Workers Free plan allows five cron triggers per account. It has no GitHub fallback, because a doubled batch fetches another 175 profiles rather than doing nothing.
+ *
+ * The featheranalytics.dev rebuild rides the nightly cron on the 10th of each month. Its hero chart is drawn from the published `fct_global_daily` mart at build time, and that repository goes quiet long enough for GitHub to disable a `schedule:` of its own.
  */
 
 interface Env {
@@ -32,9 +34,18 @@ const PLAYER_REFRESH_MINUTE = 7;
 
 const REPO = "FeatherAnalytics/znhstry";
 
-async function dispatch(workflow: string, token: string): Promise<string | null> {
+// The 10th: the previous month's days are long published, and the Atlantis tournament that opens each month is most likely over.
+const SITE_REPO = "FeatherAnalytics/featheranalytics.github.io";
+const SITE_REFRESH_DAY = 10;
+
+interface Target {
+  repo: string;
+  workflow: string;
+}
+
+async function dispatch({ repo, workflow }: Target, token: string): Promise<string | null> {
   const response = await fetch(
-    `https://api.github.com/repos/${REPO}/actions/workflows/${workflow}/dispatches`,
+    `https://api.github.com/repos/${repo}/actions/workflows/${workflow}/dispatches`,
     {
       method: "POST",
       headers: {
@@ -49,8 +60,8 @@ async function dispatch(workflow: string, token: string): Promise<string | null>
   );
   if (response.status === 204) return null;
   const body = await response.text();
-  console.error(`${workflow} dispatch failed: ${response.status} ${body}`);
-  return `${workflow} dispatch failed: ${response.status}`;
+  console.error(`${repo} ${workflow} dispatch failed: ${response.status} ${body}`);
+  return `${repo} ${workflow} dispatch failed: ${response.status}`;
 }
 
 // The same rule as the workflow's gate. Only a 404 means nothing has ever been collected;
@@ -74,23 +85,24 @@ function isPlayerRefreshTick(at: Date): boolean {
 export default {
   async scheduled(event: ScheduledEvent, env: Env): Promise<void> {
     // Every dispatch is attempted before any failure is raised, so one workflow failing to start never stops the other, and a broken state read never stops the player refresh. No retry: the next firing is the retry. The throw is what marks the invocation failed in the Worker's cron log; a logged line alone leaves it green.
-    const workflows: string[] = [];
+    const targets: Target[] = [];
+    const at = new Date(event.scheduledTime);
     const failures: string[] = [];
     if (event.cron === NIGHTLY_CRON) {
-      workflows.push("nightly.yml");
+      targets.push({ repo: REPO, workflow: "nightly.yml" });
+      if (at.getUTCDate() === SITE_REFRESH_DAY) targets.push({ repo: SITE_REPO, workflow: "deploy.yml" });
     } else if (event.cron === ATLANTIS_CRON) {
       try {
-        if (await atlantisIsDue(env.DATA_ORIGIN, event.scheduledTime)) workflows.push("atlantis.yml");
+        if (await atlantisIsDue(env.DATA_ORIGIN, event.scheduledTime)) targets.push({ repo: REPO, workflow: "atlantis.yml" });
       } catch (error) {
         console.error(error);
         failures.push(String(error));
       }
-      const at = new Date(event.scheduledTime);
-      if (isPlayerRefreshTick(at)) workflows.push("player-refresh.yml");
+      if (isPlayerRefreshTick(at)) targets.push({ repo: REPO, workflow: "player-refresh.yml" });
     } else {
       throw new Error(`no workflow for cron "${event.cron}"`);
     }
-    for (const failure of await Promise.all(workflows.map((w) => dispatch(w, env.GITHUB_TOKEN)))) {
+    for (const failure of await Promise.all(targets.map((t) => dispatch(t, env.GITHUB_TOKEN)))) {
       if (failure !== null) failures.push(failure);
     }
     if (failures.length > 0) {

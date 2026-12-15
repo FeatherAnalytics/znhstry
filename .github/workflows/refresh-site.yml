@@ -1,0 +1,24 @@
+name: Refresh featheranalytics.dev
+
+# Starts the deploy of FeatherAnalytics/featheranalytics.github.io by hand, with the same
+# token the trigger Worker uses for it on the 10th of each month. That site's hero chart
+# reads marts/fct_global_daily.parquet at build time, so a deploy is a refresh. A failure
+# here means the token no longer reaches that repository, and the Worker's monthly dispatch
+# will fail the same way.
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Dispatch the site's deploy
+        env:
+          GH_TOKEN: ${{ secrets.ATLANTIS_DISPATCH_TOKEN }}
+        run: |
+          gh workflow run deploy.yml --repo FeatherAnalytics/featheranalytics.github.io --ref main
+          echo "dispatched deploy.yml in FeatherAnalytics/featheranalytics.github.io" >> "$GITHUB_STEP_SUMMARY"

@@ -55,14 +55,14 @@ const STATE_SQL = `
   LEFT JOIN events e ON e.zone_id = ids.value AND e.observed_at =
     (SELECT max(observed_at) FROM events WHERE zone_id = ids.value AND observed_at < ?2)`;
 
-/** What each zone gained and lost from ?1 until ?2. `zoneIds` is a query yielding `zone_id`.
+/** How each zone's bots moved from ?1 until ?2: the net, and the steps up and down that make it. `zoneIds` is a query yielding `zone_id`.
  * Reads from the last event before the window so its first change has something to be measured against. */
 export const activitySql = (zoneIds: string): string => `
   SELECT zone_id, count(*) AS updates, count(DISTINCT observed_at / 86400) AS active_days,
     sum(changed_hands) AS control_changes,
-    sum(max(swarm_change, 0)) AS swarm_gained, sum(max(-swarm_change, 0)) AS swarm_lost,
-    sum(max(faceless_change, 0)) AS faceless_gained, sum(max(-faceless_change, 0)) AS faceless_lost,
-    sum(max(legion_change, 0)) AS legion_gained, sum(max(-legion_change, 0)) AS legion_lost
+    sum(swarm_change) AS swarm_net, sum(max(swarm_change, 0)) AS swarm_added, sum(max(-swarm_change, 0)) AS swarm_removed,
+    sum(faceless_change) AS faceless_net, sum(max(faceless_change, 0)) AS faceless_added, sum(max(-faceless_change, 0)) AS faceless_removed,
+    sum(legion_change) AS legion_net, sum(max(legion_change, 0)) AS legion_added, sum(max(-legion_change, 0)) AS legion_removed
   FROM (
     SELECT e.zone_id, e.observed_at,
       e.swarm - lag(e.swarm, 1, 0) OVER w AS swarm_change,
@@ -83,7 +83,7 @@ interface KnownStateRow extends StateRow {
 
 export type ActivityRow = Record<
   | "zone_id" | "updates" | "active_days" | "control_changes"
-  | "swarm_gained" | "swarm_lost" | "faceless_gained" | "faceless_lost" | "legion_gained" | "legion_lost",
+  | `${"swarm" | "faceless" | "legion"}_${"net" | "added" | "removed"}`,
   number
 >;
 
@@ -91,9 +91,9 @@ export const describeActivity = (row: ActivityRow | undefined) => ({
   updates: row?.updates ?? 0,
   active_days: row?.active_days ?? 0,
   control_changes: row?.control_changes ?? 0,
-  swarm: { gained: row?.swarm_gained ?? 0, lost: row?.swarm_lost ?? 0 },
-  faceless: { gained: row?.faceless_gained ?? 0, lost: row?.faceless_lost ?? 0 },
-  legion: { gained: row?.legion_gained ?? 0, lost: row?.legion_lost ?? 0 },
+  swarm: { net: row?.swarm_net ?? 0, added: row?.swarm_added ?? 0, removed: row?.swarm_removed ?? 0 },
+  faceless: { net: row?.faceless_net ?? 0, added: row?.faceless_added ?? 0, removed: row?.faceless_removed ?? 0 },
+  legion: { net: row?.legion_net ?? 0, added: row?.legion_added ?? 0, removed: row?.legion_removed ?? 0 },
 });
 
 export async function compareZones(db: D1Database, zoneIds: number[], window: Window) {

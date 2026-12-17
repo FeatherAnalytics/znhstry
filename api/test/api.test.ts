@@ -57,7 +57,7 @@ test("compare splits days at midnight and tells a measured zero from no data", a
   const [emptied, untouched] = body.zones;
   assert.equal(emptied.before.swarm, 800);
   assert.deepEqual([emptied.after.swarm, emptied.after.recorded], [0, true]);
-  assert.deepEqual(emptied.activity.swarm, { gained: 0, lost: 800 });
+  assert.deepEqual(emptied.activity.swarm, { net: -800, added: 0, removed: 800 });
   assert.deepEqual([untouched.after.swarm, untouched.after.recorded], [0, false]);
   assert.deepEqual(body.unknown_zone_ids, [99]);
 });
@@ -77,8 +77,16 @@ test("filters and sorting choose which zones make the 100, and all=true returns 
   const search = "/zones/1000/nearby?radius=1&control=swarm&lost=swarm&days=3&sort=swarm_lost";
   const top = (await call(search)).body;
   assert.deepEqual([top.matching_zones, top.returned_zones], [150, 100]);
-  assert.deepEqual([top.zones[0].zone_id, top.zones[0].activity.swarm.lost], [1000, 400]);
+  assert.deepEqual([top.zones[0].zone_id, top.zones[0].activity.swarm.net], [1000, -400]);
   assert.equal((await call(`${search}&all=true`)).body.returned_zones, 150);
   assert.equal((await call("/zones/1000/nearby?radius=1&gained=swarm&days=3")).body.matching_zones, 0);
   assert.equal((await call("/zones/1000/nearby?radius=1&lost=swarm")).status, 400);
+
+  // Down 100 and back up 150 is a gain, not a loss, but it is a change.
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO events VALUES (1149, ${seconds("2026-12-16T12:00:00Z")}, 2, 0, 100, 0, NULL), (1149, ${seconds("2026-12-16T13:00:00Z")}, 2, 0, 650, 0, NULL)`),
+  ]);
+  const matches = async (filter: string) => (await call(`/zones/1000/nearby?radius=1&days=3&${filter}`)).body.matching_zones;
+  assert.deepEqual([await matches("lost=swarm"), await matches("gained=swarm"), await matches("changed=swarm")], [149, 1, 150]);
+  assert.deepEqual([await matches("lost=any"), await matches("lost=legion,swarm")], [149, 0]);
 });

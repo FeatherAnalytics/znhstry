@@ -1,5 +1,5 @@
 import { requireKey } from "./auth.ts";
-import { calculate } from "./calculator.ts";
+import { calculate, refreshCubes } from "./calculator.ts";
 import { ApiError, json, jsonObject, positiveInteger } from "./http.ts";
 import { describeSnapshot, newestSnapshots, RECORD_START, resolveWindow } from "./snapshots.ts";
 import { parseSearch, zonesNear } from "./nearby.ts";
@@ -72,6 +72,7 @@ const ROUTES: Route[] = [
   { method: "GET", path: /^\/v1\/zones\/([^/]+)\/history$/, handle: history },
   { method: "POST", path: /^\/v1\/zones\/compare$/, handle: compare },
   { method: "GET", path: /^\/v1\/calculator$/, handle: ({ params }) => calculate(params) },
+  { method: "GET", path: /^\/v1\/calculator\/cubes$/, handle: ({ params }) => refreshCubes(params) },
 ];
 
 async function respond(request: Request, env: Env): Promise<Response> {

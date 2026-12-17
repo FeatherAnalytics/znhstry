@@ -24,10 +24,10 @@ const STATE_SORTS: Record<string, string> = {
 };
 
 const ACTIVITY_SORTS: Record<string, string> = {
-  gained: totalOf("_gained"),
-  lost: totalOf("_lost"),
-  changed: `${totalOf("_gained")} + ${totalOf("_lost")}`,
-  ...Object.fromEntries(FACTIONS.flatMap((f) => [`${f}_gained`, `${f}_lost`]).map((column) => [column, column])),
+  gained: totalOf("_net"),
+  lost: `-${totalOf("_net")}`,
+  changed: `${totalOf("_added")} + ${totalOf("_removed")}`,
+  ...Object.fromEntries(FACTIONS.flatMap((f) => [[`${f}_gained`, `${f}_net`], [`${f}_lost`, `-${f}_net`]])),
 };
 
 type Unit = "km" | "mi";
@@ -41,6 +41,7 @@ interface Search {
   conditions: string[];
   orderBy: string;
   all: boolean;
+  limit: number;
 }
 
 function oneOf<T extends string>(raw: string, name: string, allowed: readonly T[]): T {
@@ -65,13 +66,16 @@ function movementConditions(params: URLSearchParams): string[] {
   return (["changed", "gained", "lost"] as const).flatMap((name) => {
     const raw = params.get(name);
     if (raw === null) return [];
-    const faction = oneOf(raw, name, ["any", ...FACTIONS]);
-    if (faction === "any") return [`${ACTIVITY_SORTS[name]} > 0`];
-    return [name === "changed" ? `${faction}_gained + ${faction}_lost > 0` : `${faction}_${name} > 0`];
+    // Net for gained and lost; changed also counts bots that came and went.
+    const moved = (faction: string) =>
+      ({ changed: `${faction}_added + ${faction}_removed > 0`, gained: `${faction}_net > 0`, lost: `${faction}_net < 0` })[name];
+    if (raw === "any") return [`(${FACTIONS.map(moved).join(" OR ")})`];
+    if (raw === "total") return [`${ACTIVITY_SORTS[name]} > 0`];
+    return raw.split(",").map((faction) => moved(oneOf(faction, `${name} (any, total, or a comma-separated list)`, FACTIONS)));
   });
 }
 
-const PARAMETERS = new Set(["radius", "unit", "control", "days", "changed", "gained", "lost", "sort", "order", "all"]);
+const PARAMETERS = new Set(["radius", "unit", "control", "days", "changed", "gained", "lost", "sort", "order", "limit", "all"]);
 
 export function parseSearch(params: URLSearchParams): Search {
   // A misspelled filter would otherwise return unfiltered zones that look like an answer.
@@ -86,12 +90,15 @@ export function parseSearch(params: URLSearchParams): Search {
   }
   const order = oneOf(params.get("order") ?? (sort === "distance" ? "asc" : "desc"), "order", ["asc", "desc"]);
   const control = params.get("control");
+  const all = oneOf(params.get("all") ?? "false", "all", ["true", "false"]) === "true";
+  if (all && params.has("limit")) throw badRequest("invalid_parameter", "Send limit or all, not both.");
   return {
     ...parseRadius(params),
     days,
     conditions: [...movement, ...(control === null ? [] : [`control = ${CONTROL.indexOf(oneOf(control, "control", CONTROL))}`])],
     orderBy: `${{ ...STATE_SORTS, ...ACTIVITY_SORTS }[sort]} ${order} NULLS LAST, km, zone_id`,
-    all: oneOf(params.get("all") ?? "false", "all", ["true", "false"]) === "true",
+    all,
+    limit: all ? MAX_ALL : positiveInteger(params.get("limit") ?? DEFAULT_LIMIT, "limit", MAX_ALL),
   };
 }
 
@@ -150,7 +157,7 @@ export async function zonesNear(db: D1Database, center: ZoneRow, search: Search,
       center.latitude,
       center.longitude,
       search.km,
-      search.all ? MAX_ALL : DEFAULT_LIMIT,
+      search.limit,
     )
     .all<FoundRow>();
   const matching = results[0]?.matching ?? 0;

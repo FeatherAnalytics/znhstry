@@ -1,7 +1,8 @@
-import { ApiError, badRequest, positiveInteger } from "./http.ts";
+import { badRequest, notReady, optionalNumber } from "./http.ts";
 
 /** QONQR's release. Earlier rows are test data and backfill. */
 export const RECORD_START = "2012-07-30";
+export const MAX_DAYS = 36_500;
 const DAY_SECONDS = 86_400;
 
 export interface SnapshotRow {
@@ -19,8 +20,7 @@ const startOf = (day: string): number => Date.parse(`${day}T00:00:00Z`) / 1000;
 /** The first second after the day: a snapshot is every event before this. */
 export const endOf = (day: string): number => startOf(day) + DAY_SECONDS;
 
-export const addDays = (day: string, days: number): string =>
-  new Date((startOf(day) + days * DAY_SECONDS) * 1000).toISOString().slice(0, 10);
+const addDays = (day: string, days: number): string => new Date((startOf(day) + days * DAY_SECONDS) * 1000).toISOString().slice(0, 10);
 
 export const describeSnapshot = (row: SnapshotRow) => ({
   id: row.day,
@@ -30,11 +30,21 @@ export const describeSnapshot = (row: SnapshotRow) => ({
   zone_updates: row.zone_updates,
 });
 
-export async function newestSnapshots(db: D1Database): Promise<{ latest: SnapshotRow; previous: SnapshotRow }> {
+export interface Newest {
+  latest: SnapshotRow;
+  previous: SnapshotRow;
+}
+
+export async function newestSnapshots(db: D1Database): Promise<Newest> {
   const { results } = await db.prepare("SELECT * FROM snapshots ORDER BY day DESC LIMIT 2").all<SnapshotRow>();
   const [latest, previous] = results;
-  if (!latest || !previous) throw new ApiError(503, "not_ready", "No snapshot has been loaded yet.");
+  if (!latest || !previous) throw notReady();
   return { latest, previous };
+}
+
+export interface Window {
+  from: string;
+  to: string;
 }
 
 /** Every day a window covers: the day after `from` through `to`. */
@@ -43,36 +53,25 @@ export function daysIn({ from, to }: Window): string[] {
   return Array.from({ length: count }, (_, i) => addDays(from, i + 1));
 }
 
-export function parseDate(raw: unknown, name: string): string {
-  const valid = typeof raw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw) && !Number.isNaN(startOf(raw)) && addDays(raw, 0) === raw;
-  if (!valid) throw badRequest("invalid_date", `${name} must be a date as YYYY-MM-DD.`);
+export function optionalDate(params: URLSearchParams, name: string): string | null {
+  const raw = params.get(name);
+  if (raw === null) return null;
+  // A day such as 2026-02-30 parses, as March 2.
+  const valid = /^\d{4}-\d{2}-\d{2}$/.test(raw) && !Number.isNaN(startOf(raw)) && addDays(raw, 0) === raw;
+  if (!valid) throw badRequest(`${name} must be a date as YYYY-MM-DD.`);
   return raw;
-}
-
-function parseDay(value: unknown, name: string, latest: string): string {
-  const raw = parseDate(value, name);
-  if (raw < RECORD_START || raw > latest) {
-    throw badRequest("no_such_snapshot", `${name} must be from ${RECORD_START} to ${latest}, the newest complete day.`);
-  }
-  return raw;
-}
-
-export interface Window {
-  from: string;
-  to: string;
 }
 
 /** `to` defaults to the newest snapshot; `from` is given outright or as `days` before `to`. */
-export function resolveWindow(input: { from?: unknown; to?: unknown; days?: unknown }, latest: string, defaultDays: number): Window {
-  const to = input.to === undefined ? latest : parseDay(input.to, "to", latest);
-  if (input.from !== undefined && input.days !== undefined) {
-    throw badRequest("invalid_parameter", "Send from or days, not both.");
+export function resolveWindow(params: URLSearchParams, latest: string, defaultDays: number): Window {
+  const to = optionalDate(params, "to") ?? latest;
+  const days = optionalNumber(params, "days", MAX_DAYS);
+  const given = optionalDate(params, "from");
+  if (given !== null && days !== null) throw badRequest("Send from or days, not both.");
+  const from = given ?? addDays(to, -(days ?? defaultDays));
+  if (from < RECORD_START || to > latest) {
+    throw badRequest(`That window is ${from} to ${to}. The record runs from ${RECORD_START} to ${latest}, the newest complete day.`, "no_such_snapshot");
   }
-  if (input.from === undefined) {
-    const days = input.days === undefined ? defaultDays : positiveInteger(input.days, "days", 36_500);
-    return { from: parseDay(addDays(to, -days), "The start of the window", latest), to };
-  }
-  const from = parseDay(input.from, "from", latest);
-  if (from >= to) throw badRequest("invalid_parameter", "from must be before to.");
+  if (from >= to) throw badRequest("from must be before to.");
   return { from, to };
 }

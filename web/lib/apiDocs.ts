@@ -9,15 +9,12 @@ export interface Parameter {
 
 export interface Example {
   ask: string;
-  /** Path and query of a GET, or the JSON body of a POST. */
-  path?: string;
-  body?: string;
+  path: string;
 }
 
 export interface Endpoint {
   id: string;
   title: string;
-  method: "GET" | "POST";
   path: string;
   summary: string;
   parameters: Parameter[];
@@ -28,6 +25,17 @@ export interface Endpoint {
 
 const LIMIT: Parameter = { name: "limit", values: "How many to return. 100 by default." };
 const MONTH: Parameter = { name: "month", values: "YYYY-MM. Default: the newest tournament." };
+const AREA: Parameter[] = [
+  { name: "radius", values: "Required. Up to 1,242 miles or 2,000 km." },
+  { name: "unit", values: "km (default) or mi." },
+  { name: "control", values: "Who controls the zone now: legion, swarm, faceless or none. A zone keeps its holder after the last bot is gone." },
+  { name: "has", values: "Whose bots are in the zone now: bots (anyone's), legion, swarm, faceless, non_legion, non_swarm or non_faceless." },
+  { name: "days", values: "Looks over the last N days and adds each zone's activity. The next four need it. At most 366 past 310 miles (500 km)." },
+  { name: "held", values: "A faction that controlled the zone at any point in those days." },
+  { name: "lost", values: "Zones with fewer bots than when the window opened: one faction, a list such as legion,swarm (each of them), any (at least one) or total (all bots together)." },
+  { name: "gained", values: "The same, for zones with more bots." },
+  { name: "changed", values: "The same, for any movement, including bots that came and went." },
+];
 const FROM_TO: Parameter[] = [
   { name: "days", values: "The last N days, ending at to. Send this or from, not both." },
   { name: "from", values: "YYYY-MM-DD. The window opens at the end of this day." },
@@ -38,7 +46,6 @@ export const ENDPOINTS: Endpoint[] = [
   {
     id: "snapshots",
     title: "Snapshots",
-    method: "GET",
     path: "/v1/snapshots",
     summary: "The newest complete day of zone data, and the one before it.",
     parameters: [],
@@ -62,21 +69,11 @@ export const ENDPOINTS: Endpoint[] = [
   {
     id: "nearby",
     title: "Zones in a radius",
-    method: "GET",
     path: "/v1/zones/{id}/nearby",
-    summary: "Zones around a zone, filtered and sorted, with the bots in each. Add daily=true for area totals you can chart.",
+    summary: "Zones around a zone, filtered and sorted, with the bots in each.",
     parameters: [
-      { name: "radius", values: "Required. Up to 1,242 miles or 2,000 km." },
-      { name: "unit", values: "km (default) or mi." },
-      { name: "control", values: "Who controls the zone now: legion, swarm, faceless or none. A zone keeps its holder after the last bot is gone." },
-      { name: "has", values: "Whose bots are in the zone now: bots (anyone's), legion, swarm, faceless, non_legion, non_swarm or non_faceless." },
-      { name: "days", values: "Looks over the last N days and adds each zone's activity. The next five need it. At most 366 past 310 miles (500 km)." },
-      { name: "held", values: "A faction that controlled the zone at any point in those days." },
-      { name: "lost", values: "Zones with fewer bots than when the window opened: one faction, a list such as legion,swarm (each of them), any (at least one) or total (all bots together)." },
-      { name: "gained", values: "The same, for zones with more bots." },
-      { name: "changed", values: "The same, for any movement, including bots that came and went." },
-      { name: "daily", values: "true adds one row per day with the bots per faction in all matching zones together." },
-      { name: "sort", values: "distance (default), last_update, or any value of has. With days also gained, lost, changed, or one faction, such as swarm_lost or legion_gained." },
+      ...AREA,
+      { name: "sort", values: "distance (default), last_update_at, or any value of has. With days also gained, lost, changed, or one faction, such as swarm_lost or legion_gained." },
       { name: "order", values: "asc or desc. Nearest first for distance, otherwise largest or newest first." },
       LIMIT,
       { name: "all", values: "true returns every match, up to 50,000. Beyond that it is an error." },
@@ -84,7 +81,6 @@ export const ENDPOINTS: Endpoint[] = [
     notes: [
       "A zone must match every filter you send.",
       "matching_zones and totals cover every match, not just the zones returned.",
-      "daily follows the zones that match today back through the window.",
       "Searches wider than 310 miles (500 km) are limited to 10 a minute.",
     ],
     examples: [
@@ -92,7 +88,6 @@ export const ENDPOINTS: Endpoint[] = [
       { ask: "Zones within 30 miles that changed in the last 3 days", path: "/v1/zones/1536350/nearby?radius=30&unit=mi&days=3&changed=any" },
       { ask: "Swarm zones within 1,000 miles that lost the most Swarm bots in 3 days", path: "/v1/zones/1536350/nearby?radius=1000&unit=mi&control=swarm&days=3&lost=swarm&sort=swarm_lost" },
       { ask: "Zones Swarm held in the last 7 days that now have other factions' bots in them", path: "/v1/zones/1536350/nearby?radius=1000&unit=mi&days=7&held=swarm&has=non_swarm&sort=non_swarm" },
-      { ask: "Bots per faction within 25 miles, day by day for 30 days", path: "/v1/zones/1536350/nearby?radius=25&unit=mi&days=30&daily=true&limit=1" },
     ],
     response: `{
   "snapshot_id": "2026-12-16",
@@ -132,16 +127,40 @@ export const ENDPOINTS: Endpoint[] = [
 }`,
   },
   {
+    id: "nearby-history",
+    title: "An area over time",
+    path: "/v1/zones/{id}/nearby/history",
+    summary: "The bots per faction in all matching zones together, one row per day, ready to chart.",
+    parameters: AREA,
+    notes: ["30 days by default.", "It follows the zones that match now back through the window, so control=swarm charts today's Swarm zones."],
+    examples: [
+      { ask: "Everything within 25 miles, for 30 days", path: "/v1/zones/1536350/nearby/history?radius=25&unit=mi" },
+      { ask: "Legion's zones within 100 miles, for a year", path: "/v1/zones/1536350/nearby/history?radius=100&unit=mi&control=legion&days=365" },
+    ],
+    response: `{
+  "snapshot_id": "2026-12-16",
+  "center_zone_id": 1536350,
+  "radius": 25,
+  "unit": "mi",
+  "window": { "from": "2026-11-16", "to": "2026-12-16" },
+  "matching_zones": 138,
+  "readings": [
+    ...
+    { "date": "2026-12-15", "swarm": 1457411, "faceless": 228083323, "legion": 77153940, "updates": 7 },
+    { "date": "2026-12-16", "swarm": 1457726, "faceless": 228086942, "legion": 77129960, "updates": 3 }
+  ]
+}`,
+  },
+  {
     id: "history",
     title: "One zone over time",
-    method: "GET",
     path: "/v1/zones/{id}/history",
     summary: "Every update to a zone, or one row per day for a chart.",
     parameters: [
       { name: "daily", values: "true returns one row per day with the counts that day ended on, quiet days included." },
       ...FROM_TO,
     ],
-    notes: ["30 days by default. The record starts on 2012-07-30.", "start is the zone as it stood when the window opened.", "Without daily=true the rows are in updates, one per change with its exact time, instead of daily."],
+    notes: ["30 days by default. The record starts on 2012-07-30.", "start is the zone as it stood when the window opened.", "Without daily=true there is one row per update, with its exact time."],
     examples: [
       { ask: "30 days, ready to chart", path: "/v1/zones/1536350/history?days=30&daily=true" },
       { ask: "The zone's whole history, every update", path: "/v1/zones/1536350/history?from=2012-07-30" },
@@ -149,10 +168,9 @@ export const ENDPOINTS: Endpoint[] = [
     response: `{
   "zone_id": 1536350,
   "description": "Dalrock",
-  "from": "2026-11-16",
-  "to": "2026-12-16",
+  "window": { "from": "2026-11-16", "to": "2026-12-16" },
   "start": { "control": "legion", "legion": 1530969, ... },
-  "daily": [
+  "readings": [
     {
       "date": "2026-11-17",
       "recorded": true,
@@ -169,22 +187,20 @@ export const ENDPOINTS: Endpoint[] = [
   {
     id: "compare",
     title: "Compare zones between two days",
-    method: "POST",
     path: "/v1/zones/compare",
-    summary: "Before and after counts for a list of zones, and how their bots moved in between. Send the parameters as a JSON body.",
-    parameters: [{ name: "zone_ids", values: "Required. A list of 1 to 1,000 zone IDs." }, ...FROM_TO],
+    summary: "Before and after counts for a list of zones, and how their bots moved in between.",
+    parameters: [{ name: "zone_ids", values: "Required. 1 to 1,000 zone IDs, separated by commas." }, ...FROM_TO],
     notes: [
       "With no dates it compares the two newest snapshots.",
       "Every ID you send is answered: in zones, or in unknown_zone_ids if it is not a zone.",
       "net is after minus before. added and removed sum the steps up and down between updates, usually one a day.",
     ],
     examples: [
-      { ask: "The last 30 days", body: '{"zone_ids": [1536350, 1534588], "days": 30}' },
-      { ask: "Two dates, only the Legion numbers", body: '{"zone_ids": [1536350], "from": "2026-11-01", "to": "2026-12-01", "fields": ["zone_id", "before.legion", "after.legion"]}' },
+      { ask: "The last 30 days", path: "/v1/zones/compare?zone_ids=1536350,1534588&days=30" },
+      { ask: "Two dates, only the Legion numbers", path: "/v1/zones/compare?zone_ids=1536350&from=2026-11-01&to=2026-12-01&fields=zone_id,before.legion,after.legion" },
     ],
     response: `{
-  "from": "2026-11-16",
-  "to": "2026-12-16",
+  "window": { "from": "2026-11-16", "to": "2026-12-16" },
   "zones": [
     {
       "zone_id": 1536350,
@@ -200,7 +216,6 @@ export const ENDPOINTS: Endpoint[] = [
   {
     id: "players",
     title: "Search players",
-    method: "GET",
     path: "/v1/players",
     summary: "Players matching every filter you send.",
     parameters: [
@@ -228,15 +243,14 @@ export const ENDPOINTS: Endpoint[] = [
   "matching_players": 2,
   "returned_players": 2,
   "players": [
-    { "name": "poopascoopa", "faction": "swarm", "status": "Active" },
-    { "name": "zartec2487", "faction": "faceless", "status": "Retired" }
+    { "name": "poopascoopa", "faction": "swarm", "status": "active" },
+    { "name": "zartec2487", "faction": "faceless", "status": "retired" }
   ]
 }`,
   },
   {
     id: "player",
     title: "Look up one player",
-    method: "GET",
     path: "/v1/players/{name}",
     summary: "A player's profile and where they stand on each leaderboard.",
     parameters: [],
@@ -253,7 +267,7 @@ export const ENDPOINTS: Endpoint[] = [
   "name": "poopascoopa",
   "faction": "swarm",
   "level": 232,
-  "status": "Active",
+  "status": "active",
   "current_rank": "Sergeant Major",
   "rank_points": 147,
   "current_rank_achieved_on": "2016-10-20",
@@ -270,7 +284,6 @@ export const ENDPOINTS: Endpoint[] = [
   {
     id: "leaderboards",
     title: "List the leaderboards",
-    method: "GET",
     path: "/v1/leaderboards",
     summary: "The seven boards, what each one measures, and its first and newest reading.",
     parameters: [],
@@ -291,7 +304,6 @@ export const ENDPOINTS: Endpoint[] = [
   {
     id: "leaderboard",
     title: "Read a leaderboard",
-    method: "GET",
     path: "/v1/leaderboards/{board}",
     summary: "One board: world, bot_kills, captures, zone_leads, harvest, recruit or ordnance.",
     parameters: [
@@ -333,7 +345,6 @@ export const ENDPOINTS: Endpoint[] = [
   {
     id: "atlantis",
     title: "Atlantis standings",
-    method: "GET",
     path: "/v1/atlantis",
     summary: "The tournament's 19 zones: bots, who holds each, and what changed. Every 5 minutes while one is running, the final standings otherwise.",
     parameters: [MONTH, { name: "minutes", values: "Measures change over about this many minutes. Default: since the reading before." }],
@@ -372,7 +383,6 @@ export const ENDPOINTS: Endpoint[] = [
   {
     id: "atlantis-history",
     title: "Atlantis over time",
-    method: "GET",
     path: "/v1/atlantis/history",
     summary: "A tournament's readings, oldest first, for all 19 zones together or just one.",
     parameters: [
@@ -408,7 +418,6 @@ export const ENDPOINTS: Endpoint[] = [
   {
     id: "atlantis-tournaments",
     title: "List the tournaments",
-    method: "GET",
     path: "/v1/atlantis/tournaments",
     summary: "Every tournament on record, newest first, with its dates and winner.",
     parameters: [],
@@ -424,7 +433,6 @@ export const ENDPOINTS: Endpoint[] = [
   {
     id: "calculator",
     title: "Calculator",
-    method: "GET",
     path: "/v1/calculator",
     summary: "What a number of launches takes: bots, energy, refreshes, Cubes and ordnance.",
     parameters: [
@@ -447,7 +455,6 @@ export const ENDPOINTS: Endpoint[] = [
   {
     id: "calculator-cubes",
     title: "Cubes for refreshes",
-    method: "GET",
     path: "/v1/calculator/cubes",
     summary: "The Cubes a number of refreshes costs. Send either or both.",
     parameters: [

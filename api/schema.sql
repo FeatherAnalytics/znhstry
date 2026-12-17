@@ -40,7 +40,8 @@ CREATE TABLE events (
   PRIMARY KEY (zone_id, observed_at)
 ) WITHOUT ROWID;
 
--- One row per complete UTC day. Written last: a day is queryable only once its row exists.
+-- One row per complete UTC day. Written last, after everything else a night brings: a day counts as loaded,
+-- and answers are cached until the next night, once its row exists.
 CREATE TABLE snapshots (
   day TEXT PRIMARY KEY,
   zone_updates INTEGER NOT NULL,
@@ -103,5 +104,5 @@ CREATE TABLE atlantis_readings (
   legion INTEGER NOT NULL,
   swarm INTEGER NOT NULL,
   faceless INTEGER NOT NULL,
-  PRIMARY KEY (month, observed_at, zone)
+  PRIMARY KEY (month, zone, observed_at)
 ) WITHOUT ROWID;

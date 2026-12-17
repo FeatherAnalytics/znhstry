@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 import { getPlatformProxy } from "wrangler";
+import { cacheHeaders } from "../src/cache.ts";
 import worker, { type Env } from "../src/index.ts";
 
 const root = new URL("..", import.meta.url);
@@ -9,12 +10,8 @@ const proxy = await getPlatformProxy<Env>({ configPath: new URL("wrangler.jsonc"
 const env: Env = proxy.env;
 const seconds = (iso: string) => Date.parse(iso) / 1000;
 
-async function call(path: string, body?: unknown) {
-  const request = new Request(`https://api.test/v1${path}`, {
-    method: body ? "POST" : "GET",
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const response = await worker.fetch(request, env);
+async function call(path: string) {
+  const response = await worker.fetch(new Request(`https://api.test/v1${path}`), env);
   return { status: response.status, body: (await response.json()) as any };
 }
 
@@ -47,8 +44,8 @@ test("the radius reaches across the antimeridian and stops at its edge", async (
 });
 
 test("compare splits days at midnight and tells a measured zero from no data", async () => {
-  const { body } = await call("/zones/compare", { zone_ids: [1, 3, 99] });
-  assert.deepEqual([body.from, body.to], ["2026-12-15", "2026-12-16"]);
+  const { body } = await call("/zones/compare?zone_ids=1,3,99");
+  assert.deepEqual([body.window.from, body.window.to], ["2026-12-15", "2026-12-16"]);
   const [emptied, untouched] = body.zones;
   assert.equal(emptied.before.swarm, 800);
   assert.deepEqual([emptied.after.swarm, emptied.after.recorded], [0, true]);
@@ -60,7 +57,7 @@ test("compare splits days at midnight and tells a measured zero from no data", a
 test("daily history fills quiet days and keeps each day's last state", async () => {
   const { body } = await call("/zones/1/history?from=2026-12-12&daily=true");
   assert.deepEqual(
-    body.daily.map((day: any) => [day.date, day.recorded, day.swarm, day.updates]),
+    body.readings.map((day: any) => [day.date, day.recorded, day.swarm, day.updates]),
     [["2026-12-13", false, 0, 0], ["2026-12-14", true, 500, 1], ["2026-12-15", true, 800, 1], ["2026-12-16", true, 0, 1]],
   );
 });
@@ -69,7 +66,7 @@ test("a player lookup ignores case, and a board compares with an earlier reading
   const entry = (day: string, name: string, rank: number, value: number) =>
     env.DB.prepare(`INSERT INTO leaderboards VALUES ('world', '${day}', '${name.toLowerCase()}', ${rank}, '${name}', 'swarm', ${value})`);
   await env.DB.batch([
-    env.DB.prepare(`INSERT INTO players VALUES ('ada', 'Ada', 1, 'swarm', 100, 'Active', 'General', 5, '2026-01-01', NULL, 1, '{"Spy":true,"Patriot":false}', 1), ('bo', 'Bo', 1, 'swarm', 50, 'Retired', 'Private', 1, NULL, NULL, 2, '{"Spy":true,"Patriot":true}', 1), ('cy', 'Cy', 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1)`),
+    env.DB.prepare(`INSERT INTO players VALUES ('ada', 'Ada', 1, 'swarm', 100, 'active', 'General', 5, '2026-01-01', NULL, 1, '{"Spy":true,"Patriot":false}', 1), ('bo', 'Bo', 1, 'swarm', 50, 'retired', 'Private', 1, NULL, NULL, 2, '{"Spy":true,"Patriot":true}', 1), ('cy', 'Cy', 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1)`),
     entry("2026-12-05", "Ada", 1, 900),
     entry("2026-12-05", "Bo", 2, 100),
     entry("2026-12-16", "Ada", 2, 800),
@@ -88,9 +85,9 @@ test("a player lookup ignores case, and a board compares with an earlier reading
 
 test("fields picks from each row, nested names included, and refuses unknown ones", async () => {
   assert.deepEqual((await call("/players/ada?fields=level,medals")).body, { level: 100, medals: { Spy: true, Patriot: false } });
-  const picked = await call("/zones/compare", { zone_ids: [1], fields: ["zone_id", "after.swarm", "before.swarm", "before.control"] });
+  const picked = await call("/zones/compare?zone_ids=1&fields=zone_id,after.swarm,before.swarm,before.control");
   assert.deepEqual(picked.body.zones, [{ zone_id: 1, after: { swarm: 0 }, before: { swarm: 800, control: "swarm" } }]);
-  assert.equal(picked.body.to, "2026-12-16");
+  assert.equal(picked.body.window.to, "2026-12-16");
   assert.equal((await call("/players/ada?fields=levle")).status, 400);
 });
 
@@ -122,10 +119,10 @@ test("filters and sorting choose which zones make the 100, and all=true returns 
   assert.equal((await call("/zones/1000/nearby?radius=1&gained=swarm&days=3")).body.matching_zones, 0);
   assert.equal((await call("/zones/1000/nearby?radius=1&lost=swarm")).status, 400);
 
-  const area = (await call("/zones/1000/nearby?radius=1&days=3&daily=true&limit=1")).body;
+  const area = (await call("/zones/1000/nearby/history?radius=1&days=3")).body;
   const now = crowd.reduce((sum, id) => sum + id - 900, 0);
-  assert.equal(area.totals.swarm, now);
-  assert.deepEqual(area.daily.map((day: any) => day.swarm), [75_000, 75_000, now]);
+  assert.equal(top.totals.swarm, now);
+  assert.deepEqual(area.readings.map((day: any) => day.swarm), [75_000, 75_000, now]);
 
   // Down 100 and back up 150 is a gain, not a loss, but it is a change.
   await env.DB.batch([
@@ -154,7 +151,7 @@ test("atlantis counts zones held, compares readings and thins a history", async 
     env.DB.prepare(`INSERT INTO atlantis_readings VALUES ('2026-12', ${seconds(at)}, '${zone}', ${legion}, ${swarm}, 0)`);
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO atlantis_tournaments VALUES ('2026-12', ${seconds("2026-12-06T00:00:00Z")}, 1, 4, 'swarm')`),
-    env.DB.prepare("INSERT INTO atlantis_zones VALUES ('2026-12', 'Prime', 'Atlantis Prime', 0)"),
+    env.DB.prepare("INSERT INTO atlantis_zones VALUES ('2026-12', 'Prime', 'Atlantis Prime', 0), ('2026-12', 'Legion 1', 'Someone', 0)"),
     reading("2026-12-05T10:00:00Z", "Prime", 50, 10),
     reading("2026-12-05T10:00:00Z", "Legion 1", 0, 0),
     reading("2026-12-05T10:50:00Z", "Prime", 40, 30),
@@ -170,4 +167,16 @@ test("atlantis counts zones held, compares readings and thins a history", async 
   const hourly = (await call("/atlantis/history?every=60&zone=prime")).body.readings;
   assert.deepEqual(hourly.map((row: any) => [row.observed_at, row.swarm, row.change?.swarm]), [["2026-12-05T10:50:00Z", 30, undefined], ["2026-12-05T11:00:00Z", 90, 60]]);
   assert.equal((await call("/atlantis?month=2020-01")).body.error.code, "no_such_tournament");
+});
+
+test("a repeated or misspelled parameter is refused, not ignored", async () => {
+  assert.equal((await call("/zones/1/nearby?radius=1&radius=50")).status, 400);
+  assert.equal((await call("/zones/compare?zone_ids=1&dayz=3")).status, 400);
+});
+
+test("nightly answers are kept until new data could land, and briefly while it is due", () => {
+  const kept = (latest: string, now: string) => cacheHeaders("nightly", latest, Date.parse(now))["cloudflare-cdn-cache-control"];
+  assert.equal(kept("2026-12-16", "2026-12-17T12:00:00Z"), "public, max-age=3600");
+  assert.equal(kept("2026-12-16", "2026-12-18T00:30:00Z"), "public, max-age=900");
+  assert.equal(kept("2026-12-16", "2026-12-18T00:50:00Z"), "public, max-age=60");
 });

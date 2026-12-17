@@ -15,7 +15,7 @@ from pathlib import Path
 
 import duckdb
 
-from . import config
+from . import config, ingest
 from .profiles import MEDALS
 
 log = logging.getLogger(__name__)
@@ -57,13 +57,16 @@ def open_record(raw: Path = config.RAW) -> tuple[duckdb.DuckDBPyConnection, date
     )
     con.execute(f"create view raw_zones as from read_parquet('{raw}/zones/zones.parquet')")
 
-    newest_complete = _newest_complete_day(con)
+    # The newest event's own day is a fragment: a slot spans midnight, and reaching past it is what
+    # proves the day before was read whole. Same rule as `plan_slots`.
+    newest_complete = ingest.history_max(raw / "changelog") - timedelta(days=1)
     con.execute(
         "create table events as from changelog where ts < ?", [newest_complete + timedelta(days=1)]
     )
     con.execute(
         "create view leaderboards as select board, strftime(date, '%Y-%m-%d') as day, "
-        "lower(player_name) as player_key, rank, player_name, lower(faction), value "
+        "lower(player_name) as player_key, rank, player_name as name, "
+        "lower(faction) as faction, value "
         f"from read_parquet('{raw}/leaderboards/entries.parquet')"
     )
     con.execute(f"create table players as {_players_query(raw)}")
@@ -76,48 +79,47 @@ def add_atlantis(con: duckdb.DuckDBPyConnection, raw: Path) -> None:
     folder = f"{raw}/atlantis"
     con.execute(
         "create view atlantis_tournaments as select strftime(Month, '%Y-%m') as month, "
-        "epoch_us(EndsAtUtc) // 1000000, StackingDays, BattleDays, lower(Winner) "
+        "epoch_us(EndsAtUtc) // 1000000 as ends_at, StackingDays as stacking_days, "
+        "BattleDays as battle_days, lower(Winner) as winner "
         f"from read_parquet('{folder}/tournaments/*.parquet')"
     )
     con.execute(
         "create view atlantis_zones as "
-        "select strftime(Month, '%Y-%m') as month, Zone, ZoneName, CubesAllowed::int "
+        "select strftime(Month, '%Y-%m') as month, Zone as zone, ZoneName as name, "
+        "CubesAllowed::int as cubes_allowed "
         f"from read_parquet('{folder}/zone_months/*.parquet')"
     )
     con.execute(
         "create view atlantis_readings as select strftime(ObservedAtUtc, '%Y-%m') as month, "
         "epoch_us(ObservedAtUtc) // 1000000 as observed_at, "
-        "Zone, LegionCount, SwarmCount, FacelessCount "
+        "Zone as zone, LegionCount as legion, SwarmCount as swarm, FacelessCount as faceless "
         f"from read_parquet('{folder}/zones/*/*.parquet')"
     )
 
 
-def export_api_db(raw: Path = config.RAW, out: Path = OUT) -> date:
-    """Write the load files and return the newest complete day they hold."""
+def export_api_db(raw: Path = config.RAW, out: Path = OUT) -> None:
+    """Write the load files, in the order they have to run."""
     con, newest_complete = open_record(raw)
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     shutil.copyfile(SCHEMA, out / "000_schema.sql")
-    _write_table(con, out, "100_zones", "zones", zones_query())
-    _write_table(con, out, "200_events", "events", events_query())
-    _write_table(con, out, "300_snapshots", "snapshots", snapshots_query())
-    _write_table(con, out, "400_players", "players", "from players")
-    _write_table(con, out, "500_leaderboards", "leaderboards", "from leaderboards")
-    for table in ATLANTIS_TABLES:
-        _write_table(con, out, f"600_{table}", table, f"from {table}")
+    queries = {
+        "zones": zones_query(),
+        "events": events_query(),
+        "players": "from players",
+        "leaderboards": "from leaderboards",
+        **{table: f"from {table}" for table in ATLANTIS_TABLES},
+        # Last, because the API takes a snapshot to mean that everything is loaded.
+        "snapshots": snapshots_query(),
+    }
+    for position, (table, query) in enumerate(queries.items(), start=1):
+        _write_table(con, out / f"{position:03d}_{table}", table, query)
     log.info("api database through %s written to %s", newest_complete, out)
-    return newest_complete
-
-
-def _newest_complete_day(con: duckdb.DuckDBPyConnection) -> date:
-    """The day before the newest event's: a slot spans midnight, so that event's own day is a
-    fragment and its presence proves the day before was read whole. Same rule as `plan_slots`."""
-    (newest,) = con.execute("select max(ts)::date from changelog").fetchone()
-    return newest - timedelta(days=1)
 
 
 def _players_query(raw: Path) -> str:
-    """One row per player: the newest fetch that found a profile, and the newest of any kind."""
+    """One row per player: the newest fetch that found a profile, and the newest of any kind.
+    The same rule as `dim_player`, which needs a warehouse this does not build."""
     medals = ", ".join(f"{_quote(medal)}: {column}" for medal, column in MEDALS.items())
     medal_count = " + ".join(f"{column}::int" for column in MEDALS.values())
     return f"""
@@ -134,10 +136,12 @@ def _players_query(raw: Path) -> str:
         from fetches where found
         qualify row_number() over (partition by player_key order by scraped_at desc) = 1
     )
-    select player_key, coalesce(p.display_name, c.name), c.found::int, lower(p.faction), p.level,
-        p.status, p.current_rank, p.rank_points,
-        strftime(p.current_rank_achieved_on, '%Y-%m-%d'), strftime(p.start_date, '%Y-%m-%d'),
-        {medal_count}, case when p.player_key is not null then to_json({{{medals}}})::varchar end,
+    select player_key, coalesce(p.display_name, c.name) as name, c.found::int as found,
+        lower(p.faction) as faction, p.level, lower(p.status) as status,
+        p.current_rank, p.rank_points,
+        strftime(p.current_rank_achieved_on, '%Y-%m-%d') as current_rank_achieved_on,
+        strftime(p.start_date, '%Y-%m-%d') as start_date, {medal_count} as medals_earned,
+        case when p.player_key is not null then to_json({{{medals}}})::varchar end as medals,
         epoch_us(c.last_checked_at) // 1000000 as last_checked_at
     from checks c left join latest p using (player_key)
     order by player_key
@@ -146,9 +150,11 @@ def _players_query(raw: Path) -> str:
 
 def zones_query(where: str = "true") -> str:
     return f"""
-    select z.ZoneId, z.Description, z.CountryId, z.RegionId, z.Latitude, z.Longitude,
-        floor(z.Latitude)::int, coalesce(e.control, 0), coalesce(e.legion, 0),
-        coalesce(e.swarm, 0), coalesce(e.faceless, 0), e.captured_at, e.observed_at
+    select z.ZoneId as zone_id, z.Description as description, z.CountryId as country_id,
+        z.RegionId as region_id, z.Latitude as latitude, z.Longitude as longitude,
+        floor(z.Latitude)::int as lat_band, coalesce(e.control, 0) as control,
+        coalesce(e.legion, 0) as legion, coalesce(e.swarm, 0) as swarm,
+        coalesce(e.faceless, 0) as faceless, e.captured_at, e.observed_at as updated_at
     from raw_zones z
     left join (
         from events qualify row_number() over (partition by zone_id order by observed_at desc) = 1
@@ -167,7 +173,8 @@ def events_query(where: str = "true") -> str:
 
 def snapshots_query(where: str = "true") -> str:
     return f"""
-    select strftime(ts, '%Y-%m-%d'), count(*), max(observed_at), {int(time.time())}
+    select strftime(ts, '%Y-%m-%d') as day, count(*) as zone_updates,
+        max(observed_at) as last_update_at, {int(time.time())} as loaded_at
     from events where {where} group by 1 order by 1
     """
 
@@ -176,8 +183,9 @@ def insert_statements(
     con: duckdb.DuckDBPyConnection, table: str, query: str
 ) -> Iterator[str]:
     cursor = con.execute(query)
+    columns = ", ".join(column[0] for column in cursor.description)
     # OR REPLACE so that sending the same rows twice leaves one copy.
-    head = f"INSERT OR REPLACE INTO {table} VALUES\n"
+    head = f"INSERT OR REPLACE INTO {table} ({columns}) VALUES\n"
     rows: list[str] = []
     size = 0
     while batch := cursor.fetchmany(100_000):
@@ -193,17 +201,10 @@ def insert_statements(
         yield head + ",\n".join(rows) + ";\n"
 
 
-def _write_table(
-    con: duckdb.DuckDBPyConnection, out: Path, stem: str, table: str, query: str
-) -> None:
-    part, size, handle = 0, MAX_FILE_BYTES, None
+def _write_table(con: duckdb.DuckDBPyConnection, stem: Path, table: str, query: str) -> None:
+    written = 0
     for statement in insert_statements(con, table, query):
-        if size >= MAX_FILE_BYTES:
-            if handle:
-                handle.close()
-            handle = (out / f"{stem}_{part:03d}.sql").open("w", encoding="utf-8")
-            part, size = part + 1, 0
-        handle.write(statement)
-        size += len(statement)
-    if handle:
-        handle.close()
+        part = written // MAX_FILE_BYTES
+        with Path(f"{stem}_{part:03d}.sql").open("a", encoding="utf-8") as handle:
+            handle.write(statement)
+        written += len(statement)

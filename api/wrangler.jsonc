@@ -12,6 +12,8 @@
     { "name": "WIDE_LIMITER", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } }
   ],
   "routes": [{ "pattern": "api.znhstry.com", "custom_domain": true }],
+  // Answers are kept as long as `src/cache.ts` says they stay true. A deploy starts with an empty cache.
+  "cache": { "enabled": true },
   "observability": { "enabled": true },
   "workers_dev": false
 }

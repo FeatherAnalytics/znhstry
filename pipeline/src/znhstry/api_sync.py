@@ -24,9 +24,6 @@ D1_API = "https://api.cloudflare.com/client/v4/accounts/{account}/d1/database"
 TIMEOUT = 60.0
 ATTEMPTS = 4
 
-# Past a ring's worth of days something is wrong that a top-up should not paper over.
-MAX_DAYS = 31
-
 # Keeps one request near a megabyte when every player is new.
 STATEMENTS_PER_REQUEST = 10
 
@@ -49,20 +46,21 @@ def sync_api_db(raw: Path = config.RAW, run: Run | None = None) -> list[str]:
         ).fetchall()
         if held.get(day) != updates
     ]
-    if len(days) > MAX_DAYS:
+    # Past the ring something is wrong that a top-up should not paper over.
+    if len(days) > config.RING_SLOTS:
         raise SystemExit(f"{len(days)} days differ - run the 'Rebuild the API database' workflow")
 
     (top,) = run(["SELECT max(zone_id) AS id FROM zones"])
-    new_zones = api_db.zones_query(f"z.ZoneId > {top['id']}")
-    if added := list(api_db.insert_statements(con, "zones", new_zones)):
-        run(added)
+    _send(con, run, "zones", api_db.zones_query(f"z.ZoneId > {top['id']}"))
+    (checked,) = run(["SELECT coalesce(max(last_checked_at), 0) AS at FROM players"])
+    # One job writes profiles, so the times they were checked only move on.
+    _send(con, run, "players", f"from players where last_checked_at > {checked['at']}")
+    _send_leaderboards(con, run)
+    _send_atlantis(con, run)
+    # Last, because the API takes a new snapshot to mean the whole night has landed.
     for day in days:
         run(_day_statements(con, day))
         log.info("api: sent %s", day)
-
-    _send_players(con, run)
-    _send_leaderboards(con, run)
-    _send_atlantis(con, run)
     _check_totals(con, run)
     log.info("api: %d day(s) sent, database is through %s", len(days), newest)
     return days
@@ -72,12 +70,12 @@ def sync_atlantis(raw: Path = config.RAW, run: Run | None = None) -> int:
     """The tournament alone, after each five-minute collection. Returns the readings sent."""
     con = duckdb.connect()
     api_db.add_atlantis(con, raw)
-    return _send_atlantis(con, run or _connect())
+    (month,) = con.execute("select max(month) from atlantis_readings").fetchone()
+    return _send_atlantis(con, run or _connect(), f"month = '{month}'")
 
 
 def _day_statements(con: duckdb.DuckDBPyConnection, day: str) -> list[str]:
-    """One day's events, the zones they touched and its snapshot, which goes last because the
-    API treats a day as ready once that row exists."""
+    """One day's events, the zones they touched and its snapshot, as one batch."""
     on_day = f"ts >= date '{day}' and ts < date '{day}' + 1"
     touched = f"z.ZoneId in (select zone_id from events where {on_day})"
     return [
@@ -87,11 +85,8 @@ def _day_statements(con: duckdb.DuckDBPyConnection, day: str) -> list[str]:
     ]
 
 
-def _send_players(con: duckdb.DuckDBPyConnection, run: Run) -> None:
-    """Everyone checked since the last send. One job writes profiles, so checks only move on."""
-    (newest,) = run(["SELECT coalesce(max(last_checked_at), 0) AS at FROM players"])
-    query = f"from players where last_checked_at > {newest['at']}"
-    statements = list(api_db.insert_statements(con, "players", query))
+def _send(con: duckdb.DuckDBPyConnection, run: Run, table: str, query: str) -> None:
+    statements = list(api_db.insert_statements(con, table, query))
     for start in range(0, len(statements), STATEMENTS_PER_REQUEST):
         run(statements[start : start + STATEMENTS_PER_REQUEST])
 
@@ -102,25 +97,32 @@ def _send_leaderboards(con: duckdb.DuckDBPyConnection, run: Run) -> None:
     held = {(row["board"], row["day"]): row["n"] for row in run([by_reading])}
     for board, day, count in con.execute(by_reading + " ORDER BY day, board").fetchall():
         if held.get((board, day)) != count:
-            query = f"from leaderboards where board = '{board}' and day = '{day}'"
-            run(list(api_db.insert_statements(con, "leaderboards", query)))
+            where = f"board = '{board}' and day = '{day}'"
+            _send(con, run, "leaderboards", f"from leaderboards where {where}")
 
 
-def _send_atlantis(con: duckdb.DuckDBPyConnection, run: Run) -> int:
+def _send_atlantis(con: duckdb.DuckDBPyConnection, run: Run, where: str = "true") -> int:
     """Readings D1 lacks, after the tournament rows that describe them.
 
     Not in `_check_totals`: the nightly's copy can be older than what the five-minute job has
     already sent, so D1 rightly holding more than this record is no fault.
     """
-    for table in ("atlantis_tournaments", "atlantis_zones"):
-        run(list(api_db.insert_statements(con, table, f"from {table}")))
-    held = run(["SELECT DISTINCT observed_at FROM atlantis_readings"])
-    lacking = "observed_at not in (select unnest(?::bigint[]))"
-    query = f"create temp table unsent as from atlantis_readings where {lacking}"
-    con.execute(query, [[row["observed_at"] for row in held]])
-    statements = list(api_db.insert_statements(con, "atlantis_readings", "from unsent"))
-    for start in range(0, len(statements), STATEMENTS_PER_REQUEST):
-        run(statements[start : start + STATEMENTS_PER_REQUEST])
+    described = [
+        statement
+        for table in ("atlantis_tournaments", "atlantis_zones")
+        for statement in api_db.insert_statements(con, table, f"from {table} where {where}")
+    ]
+    held = run([
+        *described,
+        # Every reading covers all nineteen zones, so one zone's rows list them.
+        f"SELECT observed_at FROM atlantis_readings WHERE zone = 'Prime' AND {where}",
+    ])
+    con.execute(
+        f"create temp table unsent as from atlantis_readings where {where} "
+        "and observed_at not in (select unnest(?::bigint[]))",
+        [[row["observed_at"] for row in held]],
+    )
+    _send(con, run, "atlantis_readings", "from unsent")
     (readings,) = con.execute("select count(distinct observed_at) from unsent").fetchone()
     log.info("api: sent %d Atlantis reading(s)", readings)
     return readings

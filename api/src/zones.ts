@@ -1,20 +1,10 @@
-import { ApiError, badRequest } from "./http.ts";
+import { CONTROL, factionColumns, perFaction, type Faction } from "./factions.ts";
+import { ApiError, badRequest, wholeNumber } from "./http.ts";
 import { daysIn, endOf, isoTime, type Window } from "./snapshots.ts";
 
-export const MAX_ZONE_IDS = 1_000;
+const MAX_ZONE_IDS = 1_000;
 
-export const FACTIONS = ["legion", "swarm", "faceless"] as const;
-/** In the order of QONQR's codes. */
-export const CONTROL = ["none", ...FACTIONS] as const;
-
-interface StateRow {
-  control: number | null;
-  legion: number | null;
-  swarm: number | null;
-  faceless: number | null;
-  captured_at: number | null;
-  updated_at: number | null;
-}
+type StateRow = Record<"control" | "captured_at" | "updated_at" | Faction, number | null>;
 
 export interface ZoneRow extends StateRow {
   zone_id: number;
@@ -29,23 +19,24 @@ export interface ZoneRow extends StateRow {
 export const describeState = (row: StateRow) => ({
   recorded: row.updated_at !== null,
   control: CONTROL[row.control ?? 0],
-  swarm: row.swarm ?? 0,
-  faceless: row.faceless ?? 0,
-  legion: row.legion ?? 0,
+  ...perFaction((faction) => row[faction] ?? 0),
   captured_at: isoTime(row.captured_at),
   last_update_at: isoTime(row.updated_at),
 });
 
-export async function findZone(db: D1Database, id: number): Promise<ZoneRow> {
+const parseZoneId = (raw: string): number => wholeNumber(raw, "A zone ID", Number.MAX_SAFE_INTEGER);
+
+export async function findZone(db: D1Database, rawId: string): Promise<ZoneRow> {
+  const id = parseZoneId(rawId);
   const zone = await db.prepare("SELECT * FROM zones WHERE zone_id = ?").bind(id).first<ZoneRow>();
   if (!zone) throw new ApiError(404, "unknown_zone", `There is no zone ${id}.`);
   return zone;
 }
 
-export function parseZoneIds(raw: unknown): number[] {
-  const valid = Array.isArray(raw) && raw.length > 0 && raw.length <= MAX_ZONE_IDS && raw.every((id) => Number.isSafeInteger(id) && id > 0);
-  if (!valid) throw badRequest("invalid_parameter", `zone_ids must be a list of 1 to ${MAX_ZONE_IDS} zone IDs.`);
-  return [...new Set(raw as number[])];
+export function parseZoneIds(raw: string | null): number[] {
+  const ids = [...new Set((raw ?? "").split(","))].filter(Boolean).map((id) => parseZoneId(id.trim()));
+  if (ids.length === 0 || ids.length > MAX_ZONE_IDS) throw badRequest(`zone_ids must be 1 to ${MAX_ZONE_IDS} zone IDs, separated by commas.`);
+  return ids;
 }
 
 // Each zone's last event before a moment. `known` separates a zone with no events from an ID that is not a zone.
@@ -61,11 +52,8 @@ const STATE_SQL = `
  * Reads from the last event before the window so its first change has something to be measured against. */
 export const changesSql = (zoneIds: string): string => `
   SELECT * FROM (
-    SELECT e.zone_id, e.observed_at,
-      e.swarm - lag(e.swarm, 1, 0) OVER w AS swarm_change,
-      e.faceless - lag(e.faceless, 1, 0) OVER w AS faceless_change,
-      e.legion - lag(e.legion, 1, 0) OVER w AS legion_change,
-      e.control, lag(e.control, 1, 0) OVER w AS previous_control
+    SELECT e.zone_id, e.observed_at, e.control, lag(e.control, 1, 0) OVER w AS previous_control,
+      ${factionColumns((f) => `e.${f} - lag(e.${f}, 1, 0) OVER w AS ${f}_change`)}
     FROM (${zoneIds}) wanted
     CROSS JOIN events e ON e.zone_id = wanted.zone_id AND e.observed_at < ?2 AND e.observed_at >= coalesce(
       (SELECT max(observed_at) FROM events WHERE zone_id = wanted.zone_id AND observed_at < ?1), ?1)
@@ -77,31 +65,23 @@ export const changesSql = (zoneIds: string): string => `
 export const activitySql = (changes: string): string => `
   SELECT zone_id, count(*) AS updates, count(DISTINCT observed_at / 86400) AS active_days,
     sum(control <> previous_control) AS control_changes,
-    ${CONTROL.map((holder, code) => `sum(previous_control = ${code}) AS ${holder}_held`).join(", ")},
-    sum(swarm_change) AS swarm_net, sum(max(swarm_change, 0)) AS swarm_added, sum(max(-swarm_change, 0)) AS swarm_removed,
-    sum(faceless_change) AS faceless_net, sum(max(faceless_change, 0)) AS faceless_added, sum(max(-faceless_change, 0)) AS faceless_removed,
-    sum(legion_change) AS legion_net, sum(max(legion_change, 0)) AS legion_added, sum(max(-legion_change, 0)) AS legion_removed
+    ${factionColumns((f) => `sum(previous_control = ${CONTROL.indexOf(f)}) AS ${f}_held`)},
+    ${factionColumns((f) => `sum(${f}_change) AS ${f}_net, sum(max(${f}_change, 0)) AS ${f}_added, sum(max(-${f}_change, 0)) AS ${f}_removed`)}
   FROM ${changes} GROUP BY zone_id`;
 
-interface KnownStateRow extends StateRow {
-  zone_id: number;
-  known: number;
-}
-
-export type ActivityRow = Record<
-  | "zone_id" | "updates" | "active_days" | "control_changes"
-  | `${"swarm" | "faceless" | "legion"}_${"net" | "added" | "removed"}`,
-  number
->;
+export type ActivityRow = Record<"zone_id" | "updates" | "active_days" | "control_changes" | `${Faction}_${"net" | "added" | "removed"}`, number>;
 
 export const describeActivity = (row: ActivityRow | undefined) => ({
   updates: row?.updates ?? 0,
   active_days: row?.active_days ?? 0,
   control_changes: row?.control_changes ?? 0,
-  swarm: { net: row?.swarm_net ?? 0, added: row?.swarm_added ?? 0, removed: row?.swarm_removed ?? 0 },
-  faceless: { net: row?.faceless_net ?? 0, added: row?.faceless_added ?? 0, removed: row?.faceless_removed ?? 0 },
-  legion: { net: row?.legion_net ?? 0, added: row?.legion_added ?? 0, removed: row?.legion_removed ?? 0 },
+  ...perFaction((f) => ({ net: row?.[`${f}_net`] ?? 0, added: row?.[`${f}_added`] ?? 0, removed: row?.[`${f}_removed`] ?? 0 })),
 });
+
+interface KnownStateRow extends StateRow {
+  zone_id: number;
+  known: number;
+}
 
 export async function compareZones(db: D1Database, zoneIds: number[], window: Window) {
   const ids = JSON.stringify(zoneIds);
@@ -115,6 +95,7 @@ export async function compareZones(db: D1Database, zoneIds: number[], window: Wi
   const activityById = new Map((activity.results as ActivityRow[]).map((row) => [row.zone_id, row]));
   const states = before.results as KnownStateRow[];
   return {
+    window,
     zones: states
       .filter((row) => row.known)
       .map((row) => ({
@@ -134,23 +115,24 @@ function dailyStates(start: StateRow, updates: StateRow[], window: Window) {
   return daysIn(window).map((date) => {
     const first = next;
     while (next < updates.length && updates[next].updated_at! < endOf(date)) state = updates[next++];
-    const { recorded, control, swarm, faceless, legion } = describeState(state);
-    return { date, recorded, control, swarm, faceless, legion, updates: next - first };
+    const { captured_at, last_update_at, ...standing } = describeState(state);
+    return { date, ...standing, updates: next - first };
   });
 }
 
-export async function zoneHistory(db: D1Database, zoneId: number, window: Window, daily: boolean) {
+export async function zoneHistory(db: D1Database, zone: ZoneRow, window: Window, daily: boolean) {
   const [from, to] = [endOf(window.from), endOf(window.to)];
-  const [start, updates] = await db.batch<KnownStateRow>([
-    db.prepare(STATE_SQL).bind(JSON.stringify([zoneId]), from),
+  const [{ results: [start] }, { results: updates }] = await db.batch<KnownStateRow>([
+    db.prepare(STATE_SQL).bind(JSON.stringify([zone.zone_id]), from),
     db
       .prepare("SELECT *, observed_at AS updated_at FROM events WHERE zone_id = ? AND observed_at >= ? AND observed_at < ? ORDER BY observed_at")
-      .bind(zoneId, from, to),
+      .bind(zone.zone_id, from, to),
   ]);
   return {
-    start: describeState(start.results[0]),
-    ...(daily
-      ? { daily: dailyStates(start.results[0], updates.results, window) }
-      : { updates: updates.results.map(describeState) }),
+    zone_id: zone.zone_id,
+    description: zone.description,
+    window,
+    start: describeState(start),
+    readings: daily ? dailyStates(start, updates, window) : updates.map(describeState),
   };
 }

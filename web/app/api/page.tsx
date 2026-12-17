@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { SiteNav } from "@/components/SiteNav";
-import { API_ORIGIN, ENDPOINTS, type Endpoint, type Example } from "@/lib/apiDocs";
+import { API_ORIGIN, ENDPOINTS, type Endpoint } from "@/lib/apiDocs";
 
 export const metadata: Metadata = {
   title: "Zone History · API",
@@ -26,7 +26,7 @@ const STYLES = `
 .api-params { display: grid; grid-template-columns: max-content 1fr; gap: 6px 20px; margin: 0 0 12px; }
 .api-params dd { margin: 0; color: var(--text-dim); }
 .api-example { margin-bottom: 12px; }
-.api-example a, .api-example code { display: block; font-size: 12px; overflow-wrap: anywhere; }
+.api-example a { display: block; font-size: 12px; overflow-wrap: anywhere; }
 .api summary { cursor: pointer; margin: 12px 0 8px; }
 @media (max-width: 640px) {
   .api-contents { columns: 1; }
@@ -35,23 +35,12 @@ const STYLES = `
 }
 `;
 
-const curlPost = (path: string, body: string): string => `curl ${API_ORIGIN}${path} \\\n  -d '${body}'`;
-
-function ExampleRequest({ example, endpoint }: { example: Example; endpoint: Endpoint }) {
-  return (
-    <div className="api-example">
-      <div>{example.ask}</div>
-      {example.body ? <pre>{curlPost(endpoint.path, example.body)}</pre> : <a href={API_ORIGIN + example.path}>{example.path}</a>}
-    </div>
-  );
-}
-
 function EndpointSection({ endpoint }: { endpoint: Endpoint }) {
   return (
     <section id={endpoint.id}>
       <h2 className="display">{endpoint.title}</h2>
       <div className="api-route">
-        <span>{endpoint.method}</span>
+        <span>GET</span>
         {endpoint.path}
       </div>
       <p>{endpoint.summary}</p>
@@ -74,7 +63,10 @@ function EndpointSection({ endpoint }: { endpoint: Endpoint }) {
       )}
       <h3>Try it</h3>
       {endpoint.examples.map((example) => (
-        <ExampleRequest key={example.ask} example={example} endpoint={endpoint} />
+        <div className="api-example" key={example.path}>
+          <div>{example.ask}</div>
+          <a href={API_ORIGIN + example.path}>{example.path}</a>
+        </div>
       ))}
       <details>
         <summary>What comes back</summary>
@@ -117,7 +109,7 @@ export default function Page() {
             <code>fields=zone_id,description,activity.swarm.net</code>. In a list it applies to each row.
           </li>
           <li>
-            <strong>Zone data is daily.</strong> Each day appears soon after midnight UTC. Atlantis updates every 5 minutes during a tournament.
+            <strong>Zones, players and leaderboards update once a day,</strong> soon after midnight UTC. Atlantis updates every 5 minutes during a tournament.
           </li>
           <li>
             <strong>Zero can mean two things.</strong> <code>recorded: true</code> with zero bots is a zone that was emptied. <code>recorded: false</code> is a zone with no
@@ -127,7 +119,7 @@ export default function Page() {
             <strong>Limits.</strong> 60 requests a minute, and 10 a minute for searches wider than 310 miles (500 km). Past that you get a 429; wait a minute.
           </li>
           <li>
-            <strong>Mistakes are errors, not silence.</strong> A misspelled option returns a 400 saying what was wrong:{" "}
+            <strong>Mistakes are errors, not silence.</strong> A misspelled or repeated option returns a 400 saying what was wrong:{" "}
             <code>{`{"error": {"code": "invalid_parameter", "message": "..."}}`}</code>
           </li>
           <li>Dates and times are UTC. Names and options work in any case. In a URL, write a space as %20.</li>

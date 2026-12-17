@@ -19,19 +19,29 @@ npm test
 
 There is no key. The data is already public, and a key would only keep people out.
 
-- **Limits are per caller address:** 60 requests a minute, and 10 a minute for searches wider than 500 km. Cloudflare counts them per location, so they are a brake, not an exact quota.
-- **The 10 exists because a wide search reads up to about a million rows or more**, and D1 answers one query at a time. Past 500 km the window is also capped at 366 days: 2,000 km over 5,000 days read 60 million rows and held the database for 9 seconds.
+- **Limits are per caller address**, set in `api/wrangler.jsonc`. Cloudflare counts them per location, so they are a brake, not an exact quota. Cached answers do not count.
+- **Wide searches have their own smaller limit** because one reads up to a few million rows and D1 answers one query at a time. Their window is capped too: 2,000 km over 5,000 days read 60 million rows and held the database for 9 seconds.
 - **Nothing caps the bill.** The plan includes 25 billion rows read a month, then $0.001 a million. Cloudflare's Workers spending limit covers requests and CPU, not D1, so set an email alert.
-- Any website may call it from the browser (CORS is open). Answers may be cached for a minute.
 
-## What the words mean
+## Caching
 
-- **A snapshot is the state at the end of one UTC day, and its ID is that date.** `2026-12-16` is every update before `2026-12-17T00:00:00Z`. A day appears only once it has finished and loaded.
-- **A window runs from the end of `from` to the end of `to`.** `days: 7` is the newest snapshot against the one seven days earlier.
-- **`recorded: false` is a zone with no update on record by then**, so its zeros are not a reading. An ID that is not a zone is in `unknown_zone_ids`.
+`api/src/cache.ts` decides how long Cloudflare keeps an answer; a cached one never reaches the Worker or D1.
+
+| Data | Kept |
+|---|---|
+| Zones, players, leaderboards | An hour, or until 00:45 UTC if that is sooner. While the new day is due but not loaded, a minute |
+| Atlantis | A minute |
+| Calculator | A year; its numbers do not change |
+
+- **An hour, not a day**, so a board that only loads on the morning retry, or a correction, shows up the same morning.
+- **A deploy starts with an empty cache.** After a rebuild, run **Deploy the API** to show the new data at once.
+- The newest snapshot is read before the data, and loaded after everything else, so an answer can never be older than the day it is cached under.
+
+## What to know when changing it
+
 - **`control` is QONQR's holder**, which a zone keeps after its last bot is gone. Atlantis `holder` is whoever has the most bots, because the portal gives no holder there.
-- **`net` is after minus before; `added` and `removed` add up the steps between updates**, usually one a day, so bots launched and destroyed between two updates never show. `lost` and `gained` filter on the net.
-- **A misspelled parameter or field is an error.** Field names are checked against the rows found, so an empty list accepts any.
+- **Field names are checked against the rows found**, so an empty list accepts any.
+- **Changing `api/schema.sql` needs a rebuild**, and the merge deploys the Worker at once. Expect errors on changed tables until **Rebuild the API database** finishes.
 
 ## How it is put together
 
@@ -44,11 +54,11 @@ There is no key. The data is already public, and a key would only keep people ou
 | Workflow | When | What |
 |---|---|---|
 | `nightly.yml`, job `api` | After the nightly's main job, even one that failed | `api-sync` sends the days, profiles, leaderboard and Atlantis readings D1 lacks |
-| `atlantis.yml`, last step | Every five minutes of a tournament | `api-sync --only atlantis` sends the new reading |
+| `atlantis.yml`, last step | Every five minutes of a tournament | `api-sync --only atlantis` sends the new reading of the current month |
 | `deploy-api.yml` | A merge touching `api/` or `web/lib/depot.ts` | Deploys the Worker's code |
 | `rebuild-api.yml` | By hand | Drops and reloads the whole database |
 
-- **`api-sync` compares update counts per day** and sends any day that differs, so a missed night heals itself and a second run sends nothing. Each day goes as one batch, its `snapshots` row last. It then checks D1's row counts against the record and fails red if they disagree.
+- **`api-sync` compares update counts per day** and sends any day that differs, so a missed night heals itself and a second run sends nothing. Each day goes as one batch, after the profiles and leaderboards, with its `snapshots` row last. It then checks D1's row counts against the record and fails red if they disagree.
 - **It uses D1's query endpoint, not a file import**, because an import takes the database offline while it runs. The rebuild does import, so the API is down until it finishes.
 - **When a sync fails the API keeps serving its last complete day.** A day's values corrected upstream without changing its update count are not noticed; rebuild for that.
 

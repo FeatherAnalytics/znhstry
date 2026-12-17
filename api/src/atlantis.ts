@@ -1,17 +1,12 @@
-import { badRequest, oneOf, positiveInteger, rowLimit } from "./http.ts";
+import { FACTIONS, perFaction, type Counts } from "./factions.ts";
+import { badRequest, notReady, optionalNumber, optionalOne, rowLimit } from "./http.ts";
 import { isoTime } from "./snapshots.ts";
-import { FACTIONS } from "./zones.ts";
 
 const POSITIONS = ["Prime", ...["Legion", "Swarm", "Faceless"].flatMap((side) => [1, 2, 3, 4, 5, 6].map((n) => `${side} ${n}`))];
 
-// A week of readings, longer than any tournament.
+// Longer than any tournament: a week of readings.
 const MAX_READINGS = 5_000;
 const MAX_MINUTES = 10_080;
-
-export const ATLANTIS_PARAMETERS = ["month", "minutes"];
-export const HISTORY_PARAMETERS = ["month", "zone", "every", "limit", "all"];
-
-type Counts = Record<(typeof FACTIONS)[number], number>;
 
 interface TournamentRow {
   month: string;
@@ -22,46 +17,37 @@ interface TournamentRow {
 }
 
 /** Whoever has the most bots there. A tie goes legion, swarm, faceless, as on the site. */
-function holderOf(counts: Counts): string {
+function holderOf(counts: Counts) {
   const most = Math.max(...FACTIONS.map((faction) => counts[faction]));
   return most === 0 ? "none" : FACTIONS.find((faction) => counts[faction] === most)!;
 }
 
-const countsOf = ({ swarm, faceless, legion }: Counts): Counts => ({ swarm, faceless, legion });
+const sumOf = (zones: Counts[]): Counts => perFaction((f) => zones.reduce((sum, zone) => sum + zone[f], 0));
 
-const add = (a: Counts, b: Counts): Counts => ({
-  swarm: a.swarm + b.swarm,
-  faceless: a.faceless + b.faceless,
-  legion: a.legion + b.legion,
-});
-
-const changeSince = (now: Counts, was: Counts | undefined): Counts | null =>
-  was ? { swarm: now.swarm - was.swarm, faceless: now.faceless - was.faceless, legion: now.legion - was.legion } : null;
-
-const NOTHING: Counts = { swarm: 0, faceless: 0, legion: 0 };
+const changeSince = (now: Counts, was: Counts | undefined): Counts | null => (was ? perFaction((f) => now[f] - was[f]) : null);
 
 function zonesHeld(zones: Counts[]) {
-  const held = { ...NOTHING, none: 0 };
-  for (const zone of zones) held[holderOf(zone) as keyof typeof held] += 1;
-  return held;
+  const holders = zones.map(holderOf);
+  const held = (by: string) => holders.filter((holder) => holder === by).length;
+  return { ...perFaction(held), none: held("none") };
 }
 
-const describeTournament = ({ month, ends_at, stacking_days, battle_days, winner }: TournamentRow) => ({
+const describeTournament = ({ month, ends_at, ...rules }: TournamentRow) => ({
   month,
   running: Date.now() / 1000 < ends_at,
   starts_at: `${month}-01T00:00:00Z`,
   ends_at: isoTime(ends_at),
-  stacking_days,
-  battle_days,
-  winner,
+  ...rules,
 });
 
-async function findTournament(db: D1Database, month: string | null): Promise<TournamentRow> {
+async function findTournament(db: D1Database, params: URLSearchParams): Promise<TournamentRow> {
+  const month = params.get("month");
   const row = await db
     .prepare("SELECT * FROM atlantis_tournaments WHERE ?1 IS NULL OR month = ?1 ORDER BY month DESC LIMIT 1")
     .bind(month)
     .first<TournamentRow>();
-  if (!row) throw badRequest("no_such_tournament", `There is no tournament on record for ${month}. /v1/atlantis/tournaments lists them.`);
+  if (!row && month === null) throw notReady();
+  if (!row) throw badRequest(`There is no tournament on record for "${month}". Send a month as YYYY-MM; /v1/atlantis/tournaments lists them.`, "no_such_tournament");
   return row;
 }
 
@@ -70,44 +56,49 @@ export async function listTournaments(db: D1Database) {
   return { tournaments: results.map(describeTournament) };
 }
 
+// Every reading covers all nineteen zones, so one zone's rows are the list of readings, and each lookup is a seek.
+const READINGS = "atlantis_readings WHERE month = ?1 AND zone = 'Prime'";
+const COMPARED_READINGS = `
+  WITH newest AS (SELECT max(observed_at) AS at FROM ${READINGS}),
+  target AS (SELECT at, at - ?2 * 60 AS wanted FROM newest)
+  SELECT at AS now, (
+    SELECT was FROM (
+      SELECT max(observed_at) AS was FROM ${READINGS} AND observed_at < target.at AND observed_at <= target.wanted
+      UNION ALL
+      SELECT min(observed_at) FROM ${READINGS} AND observed_at < target.at AND observed_at > target.wanted
+    ) WHERE was IS NOT NULL ORDER BY abs(was - target.wanted), was LIMIT 1
+  ) AS was FROM target`;
+
 interface ZoneRow extends Counts {
   zone: string;
-  name: string | null;
-  cubes_allowed: number | null;
+  name: string;
+  cubes_allowed: number;
 }
 
 /** The newest reading of a tournament, against the earlier one nearest to `minutes` before it, or just the one before. */
 export async function atlantisStandings(db: D1Database, params: URLSearchParams) {
-  const minutes = params.has("minutes") ? positiveInteger(params.get("minutes"), "minutes", MAX_MINUTES) : 0;
-  const tournament = await findTournament(db, params.get("month"));
+  const minutes = optionalNumber(params, "minutes", MAX_MINUTES) ?? 0;
+  const tournament = await findTournament(db, params);
   const { month } = tournament;
-  const times = await db
-    .prepare(
-      `WITH r AS (SELECT DISTINCT observed_at AS at FROM atlantis_readings WHERE month = ?1), newest AS (SELECT max(at) AS at FROM r)
-      SELECT at AS now,
-        (SELECT r.at FROM r WHERE r.at < newest.at ORDER BY abs(newest.at - ?2 * 60 - r.at) LIMIT 1) AS was
-      FROM newest`,
-    )
-    .bind(month, minutes)
-    .first<{ now: number | null; was: number | null }>();
+  const times = (await db.prepare(COMPARED_READINGS).bind(month, minutes).first<{ now: number | null; was: number | null }>())!;
   const readingAt = db.prepare(
-    "SELECT r.*, z.name, z.cubes_allowed FROM atlantis_readings r LEFT JOIN atlantis_zones z USING (month, zone) WHERE month = ? AND observed_at = ?",
+    "SELECT z.zone, z.name, z.cubes_allowed, r.legion, r.swarm, r.faceless FROM atlantis_zones z CROSS JOIN atlantis_readings r USING (month, zone) WHERE z.month = ? AND r.observed_at = ?",
   );
-  const [now, was] = await db.batch<ZoneRow>([readingAt.bind(month, times?.now ?? 0), readingAt.bind(month, times?.was ?? 0)]);
+  const [now, was] = await db.batch<ZoneRow>([readingAt.bind(month, times.now), readingAt.bind(month, times.was)]);
   const earlier = new Map(was.results.map((row) => [row.zone, row]));
   const zones = now.results.sort((a, b) => POSITIONS.indexOf(a.zone) - POSITIONS.indexOf(b.zone));
   return {
     ...describeTournament(tournament),
-    observed_at: isoTime(times?.now ?? null),
-    compared_with: isoTime(times?.was ?? null),
+    observed_at: isoTime(times.now),
+    compared_with: isoTime(times.was),
     zones_held: zonesHeld(zones),
-    totals: zones.reduce(add, NOTHING),
+    totals: sumOf(zones),
     zones: zones.map((row) => ({
       zone: row.zone,
       name: row.name,
       cubes_allowed: row.cubes_allowed === 1,
       holder: holderOf(row),
-      ...countsOf(row),
+      ...perFaction((f) => row[f]),
       change: changeSince(row, earlier.get(row.zone)),
     })),
   };
@@ -115,13 +106,13 @@ export async function atlantisStandings(db: D1Database, params: URLSearchParams)
 
 /** Every reading of a tournament, for one zone or for all nineteen together, oldest first. */
 export async function atlantisHistory(db: D1Database, params: URLSearchParams) {
-  const zone = params.has("zone") ? oneOf(params.get("zone")!, "zone", POSITIONS) : null;
-  const every = params.has("every") ? positiveInteger(params.get("every"), "every", MAX_MINUTES) : null;
+  const zone = optionalOne(params, "zone", POSITIONS);
+  const every = optionalNumber(params, "every", MAX_MINUTES);
   const { limit } = rowLimit(params, MAX_READINGS);
-  const { month } = await findTournament(db, params.get("month"));
+  const { month } = await findTournament(db, params);
   const { results } = await db
-    .prepare("SELECT observed_at, zone, legion, swarm, faceless FROM atlantis_readings WHERE month = ?1 AND (?2 IS NULL OR zone = ?2) ORDER BY observed_at")
-    .bind(month, zone)
+    .prepare(`SELECT observed_at, legion, swarm, faceless FROM atlantis_readings WHERE month = ?1 ${zone ? "AND zone = ?2" : ""} ORDER BY observed_at`)
+    .bind(month, ...(zone ? [zone] : []))
     .all<Counts & { observed_at: number }>();
 
   // Keyed by stretch of `every` minutes, so a later reading replaces an earlier one in the same stretch.
@@ -135,7 +126,7 @@ export async function atlantisHistory(db: D1Database, params: URLSearchParams) {
   const readings = [...kept.values()].map(({ observed_at, zones }) => ({
     observed_at: isoTime(observed_at),
     ...(zone ? { holder: holderOf(zones[0]) } : { zones_held: zonesHeld(zones) }),
-    ...zones.reduce(add, NOTHING),
+    ...sumOf(zones),
   }));
   return {
     month,

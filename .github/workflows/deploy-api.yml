@@ -5,8 +5,7 @@ name: Deploy the API
 #
 # Nothing here runs until the repository variable API_ENABLED is `true`.
 #
-# The token needs what deploy.yml's does plus Account -> D1 -> Edit. ZNHSTRY_API_KEY is the
-# key callers send; rotating it is: replace the repository secret, re-run this workflow.
+# The token needs what deploy.yml's does plus Account -> D1 -> Edit.
 
 on:
   push:
@@ -43,11 +42,6 @@ jobs:
           npm run typecheck
           npm test
 
-      - name: Check the API key is set
-        env:
-          API_KEY: ${{ secrets.ZNHSTRY_API_KEY }}
-        run: test -n "$API_KEY" || { echo "::error::the ZNHSTRY_API_KEY secret is not set"; exit 1; }
-
       - name: Deploy
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
@@ -56,16 +50,9 @@ jobs:
           workingDirectory: api
           command: deploy
           wranglerVersion: "4"
-          secrets: |
-            API_KEY
-        env:
-          API_KEY: ${{ secrets.ZNHSTRY_API_KEY }}
 
       # A new custom domain takes a minute or two to get its certificate.
       - name: Check it answers
-        env:
-          API_KEY: ${{ secrets.ZNHSTRY_API_KEY }}
         run: |
-          curl -sf --retry 20 --retry-delay 15 --retry-all-errors \
-            -H "Authorization: Bearer $API_KEY" https://api.znhstry.com/v1/snapshots \
+          curl -sf --retry 20 --retry-delay 15 --retry-all-errors https://api.znhstry.com/v1/snapshots \
             | jq -r '"serving through \(.latest.id)"' >> "$GITHUB_STEP_SUMMARY"

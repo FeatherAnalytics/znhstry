@@ -20,7 +20,7 @@ game — with two exceptions: the Internet Archive's cached copies of QONQR's ow
 - **Web**: Next.js static export + deck.gl, in `web/`.
 - **Hosting**: the site at `znhstry.com` as Cloudflare Workers static assets (`wrangler.jsonc`),
   the data in Cloudflare R2 at `data.znhstry.com`. Two deployments.
-- **API**: a Worker over D1, in `api/`, meant for `api.znhstry.com`. Off until the repository variable `API_ENABLED` is `true`. See [docs/api.md](docs/api.md).
+- **API**: a Worker over D1, in `api/`, meant for `api.znhstry.com`. Off until the repository variable `API_ENABLED` is `true`. Open to anyone, no key. See [docs/api.md](docs/api.md); callers read the site's `/api/` page, whose text is `web/lib/apiDocs.ts`.
 
 ## Commands
 

@@ -10,6 +10,7 @@ const PAGES = [
   { href: "/players/", label: "Players" },
   { href: "/calculator/", label: "Calculator" },
   { href: "/query/", label: "Query" },
+  { href: "/api/", label: "API" },
 ];
 
 const trimSlash = (path: string) => path.replace(/\/+$/, "");

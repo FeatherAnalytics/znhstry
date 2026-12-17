@@ -11,8 +11,15 @@ export class ApiError extends Error {
 
 export const badRequest = (code: string, message: string): ApiError => new ApiError(400, code, message);
 
+/** Open to any site: the data is public and nothing here acts on anyone's behalf. */
+export const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-headers": "content-type",
+};
+
 export function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
-  return Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } });
+  return Response.json(body, { status, headers: { "cache-control": "no-store", ...CORS, ...headers } });
 }
 
 export function positiveInteger(raw: unknown, name: string, max: number): number {

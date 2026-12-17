@@ -5,6 +5,10 @@ import { activitySql, changesSql, CONTROL, describeActivity, describeState, FACT
 /** The most `all=true` returns. Past this a response outgrows what a Worker can hold in memory. */
 const MAX_ALL = 50_000;
 const MAX_RADIUS_KM = 2_000;
+/** About 310 miles. Past this a search can read a million rows or more. */
+export const WIDE_KM = 500;
+/** A wide search over a longer window reads tens of millions and holds up everyone else. */
+const WIDE_MAX_DAYS = 366;
 const KM_PER_MILE = 1.609344;
 const EARTH_RADIUS_KM = 6_371;
 // The box must never be tighter than the circle it precedes, or edge zones vanish.
@@ -90,11 +94,15 @@ export function parseSearch(params: URLSearchParams): Search {
   if (days === null && (overWindow.length > 0 || daily || sort in ACTIVITY_SORTS)) {
     throw badRequest("invalid_parameter", "Add days: held, daily, and gains, losses and changes need a window to look over.");
   }
+  const area = parseRadius(params);
+  if (days !== null && days > WIDE_MAX_DAYS && area.km > WIDE_KM) {
+    throw badRequest("invalid_parameter", `Past ${WIDE_KM} km, days can be at most ${WIDE_MAX_DAYS}.`);
+  }
   const order = sortOrder(params, sort === "distance" ? "asc" : "desc");
   const control = params.get("control");
   const has = params.get("has");
   return {
-    ...parseRadius(params),
+    ...area,
     days,
     daily,
     conditions: [

@@ -6,13 +6,12 @@ import worker, { type Env } from "../src/index.ts";
 
 const root = new URL("..", import.meta.url);
 const proxy = await getPlatformProxy<Env>({ configPath: new URL("wrangler.jsonc", root).pathname, persist: false });
-const env: Env = { ...proxy.env, API_KEY: "test-key" };
+const env: Env = proxy.env;
 const seconds = (iso: string) => Date.parse(iso) / 1000;
 
-async function call(path: string, body?: unknown, key = "test-key") {
+async function call(path: string, body?: unknown) {
   const request = new Request(`https://api.test/v1${path}`, {
     method: body ? "POST" : "GET",
-    headers: { authorization: `Bearer ${key}` },
     body: body ? JSON.stringify(body) : undefined,
   });
   const response = await worker.fetch(request, env);
@@ -39,10 +38,6 @@ before(async () => {
   await env.DB.batch(statements.map((sql) => env.DB.prepare(sql)));
 });
 after(() => proxy.dispose());
-
-test("a wrong key is refused", async () => {
-  assert.equal((await call("/snapshots", undefined, "wrong")).status, 401);
-});
 
 test("the radius reaches across the antimeridian and stops at its edge", async () => {
   const ids = async (radius: number) =>

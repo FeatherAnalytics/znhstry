@@ -7,7 +7,9 @@
   // Found by name, so there is no database_id to keep in step after a rebuild elsewhere.
   "d1_databases": [{ "binding": "DB", "database_name": "znhstry-api" }],
   "ratelimits": [
-    { "name": "RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 120, "period": 60 } }
+    // Per caller address. The API takes no key, so these are what keep one caller from taking it over.
+    { "name": "RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } },
+    { "name": "WIDE_LIMITER", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } }
   ],
   "routes": [{ "pattern": "api.znhstry.com", "custom_domain": true }],
   "observability": { "enabled": true },

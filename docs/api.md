@@ -192,7 +192,7 @@ The same over time, oldest first, each row with its `change` from the row before
 
 ### `GET /v1/atlantis/tournaments`
 
-Every tournament on record. Readings are every five minutes from 2026-12, 30 minutes to an hour apart from 2026-09 to 2026-11, and a single one per month before that.
+Every tournament on record. Readings are every five minutes from 2026-12, 30 minutes to an hour apart from 2026-09 to 2026-11, and one or two for each earlier month on record.
 
 ### `GET /v1/calculator?formation=Bot%20Booster&launches=100`
 

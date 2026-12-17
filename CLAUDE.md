@@ -20,6 +20,7 @@ game — with two exceptions: the Internet Archive's cached copies of QONQR's ow
 - **Web**: Next.js static export + deck.gl, in `web/`.
 - **Hosting**: the site at `znhstry.com` as Cloudflare Workers static assets (`wrangler.jsonc`),
   the data in Cloudflare R2 at `data.znhstry.com`. Two deployments.
+- **API**: a Worker over D1, in `api/`. Runs locally only, not deployed. See [docs/api.md](docs/api.md).
 
 ## Commands
 
@@ -54,6 +55,7 @@ uv run python -m znhstry leaderboards     # the seven top-level leaderboards' va
 uv run python -m znhstry wayback          # ingest archived Atlantis snapshots from the Internet Archive
 uv run python -m znhstry ingest --slots 7 # force specific ring slots (day of month)
 uv run python -m znhstry boundaries       # rebuild the admin outlines
+uv run python -m znhstry api-db           # data/raw -> dist/api/*.sql, the API's database
 uv run python -m znhstry export --only atlantis  # rebuild only atlantis/; patches meta.json when one is on disk
 uv run python -m znhstry export --only players   # rebuild only players/; `upload --only players` pushes it alone, as the player-refresh job does
 

@@ -31,19 +31,38 @@ export function allowOnly(given: string[], allowed: readonly string[]): void {
   }
 }
 
+/** The allowed value that matches, in any case. */
 export function oneOf<T extends string>(raw: string, name: string, allowed: readonly T[]): T {
-  const match = allowed.find((value) => value === raw);
+  const wanted = raw.trim().toLowerCase();
+  const match = allowed.find((value) => value.toLowerCase() === wanted);
   if (match === undefined) throw badRequest("invalid_parameter", `${name} must be one of: ${allowed.join(", ")}.`);
   return match;
 }
 
+export const listOf = <T extends string>(raw: string, name: string, allowed: readonly T[]): T[] =>
+  raw.split(",").map((item) => oneOf(item, name, allowed));
+
 export const flag = (params: URLSearchParams, name: string): boolean =>
   oneOf(params.get(name) ?? "false", name, ["true", "false"]) === "true";
 
-export async function jsonObject(request: Request): Promise<Record<string, unknown>> {
+const DEFAULT_LIMIT = 100;
+
+export const sortOrder = (params: URLSearchParams, byDefault: "asc" | "desc"): "asc" | "desc" =>
+  oneOf(params.get("order") ?? byDefault, "order", ["asc", "desc"]);
+
+/** How many rows to return: `limit`, or as many as `max` with `all=true`. */
+export function rowLimit(params: URLSearchParams, max: number): { all: boolean; limit: number } {
+  const all = flag(params, "all");
+  if (all && params.has("limit")) throw badRequest("invalid_parameter", "Send limit or all, not both.");
+  return { all, limit: all ? max : positiveInteger(params.get("limit") ?? DEFAULT_LIMIT, "limit", max) };
+}
+
+export type Row = Record<string, unknown>;
+
+export const isRow = (value: unknown): value is Row => typeof value === "object" && value !== null && !Array.isArray(value);
+
+export async function jsonObject(request: Request): Promise<Row> {
   const body: unknown = await request.json().catch(() => null);
-  if (typeof body !== "object" || body === null || Array.isArray(body)) {
-    throw badRequest("invalid_body", "The body must be a JSON object.");
-  }
-  return body as Record<string, unknown>;
+  if (!isRow(body)) throw badRequest("invalid_body", "The body must be a JSON object.");
+  return body;
 }

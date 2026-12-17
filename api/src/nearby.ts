@@ -1,8 +1,7 @@
-import { badRequest, flag, oneOf, positiveInteger } from "./http.ts";
+import { badRequest, flag, listOf, oneOf, positiveInteger, rowLimit, sortOrder } from "./http.ts";
 import { daysIn, endOf, type Window } from "./snapshots.ts";
-import { activitySql, changesSql, CONTROL, describeActivity, describeState, type ActivityRow, type ZoneRow } from "./zones.ts";
+import { activitySql, changesSql, CONTROL, describeActivity, describeState, FACTIONS, type ActivityRow, type ZoneRow } from "./zones.ts";
 
-const DEFAULT_LIMIT = 100;
 /** The most `all=true` returns. Past this a response outgrows what a Worker can hold in memory. */
 const MAX_ALL = 50_000;
 const MAX_RADIUS_KM = 2_000;
@@ -11,7 +10,6 @@ const EARTH_RADIUS_KM = 6_371;
 // The box must never be tighter than the circle it precedes, or edge zones vanish.
 const BBOX_MARGIN = 1.05;
 
-const FACTIONS = ["legion", "swarm", "faceless"] as const;
 const totalOf = (suffix: string): string => `(${FACTIONS.map((faction) => faction + suffix).join(" + ")})`;
 
 /** Bots in the zone now: everyone's, one faction's, or everyone's but one faction's. */
@@ -71,7 +69,7 @@ function movementConditions(params: URLSearchParams): string[] {
       ({ changed: `${faction}_added + ${faction}_removed > 0`, gained: `${faction}_net > 0`, lost: `${faction}_net < 0` })[name];
     if (raw === "any") return [`(${FACTIONS.map(moved).join(" OR ")})`];
     if (raw === "total") return [`${ACTIVITY_SORTS[name]} > 0`];
-    return raw.split(",").map((faction) => moved(oneOf(faction, `${name} (any, total, or a comma-separated list)`, FACTIONS)));
+    return listOf(raw, `${name} (any, total, or a comma-separated list)`, FACTIONS).map(moved);
   });
 }
 
@@ -92,11 +90,9 @@ export function parseSearch(params: URLSearchParams): Search {
   if (days === null && (overWindow.length > 0 || daily || sort in ACTIVITY_SORTS)) {
     throw badRequest("invalid_parameter", "Add days: held, daily, and gains, losses and changes need a window to look over.");
   }
-  const order = oneOf(params.get("order") ?? (sort === "distance" ? "asc" : "desc"), "order", ["asc", "desc"]);
+  const order = sortOrder(params, sort === "distance" ? "asc" : "desc");
   const control = params.get("control");
   const has = params.get("has");
-  const all = flag(params, "all");
-  if (all && params.has("limit")) throw badRequest("invalid_parameter", "Send limit or all, not both.");
   return {
     ...parseRadius(params),
     days,
@@ -107,8 +103,7 @@ export function parseSearch(params: URLSearchParams): Search {
       ...(control === null ? [] : [`control = ${CONTROL.indexOf(oneOf(control, "control", CONTROL))}`]),
     ],
     orderBy: `${SORTS[sort]} ${order} NULLS LAST, km, zone_id`,
-    all,
-    limit: all ? MAX_ALL : positiveInteger(params.get("limit") ?? DEFAULT_LIMIT, "limit", MAX_ALL),
+    ...rowLimit(params, MAX_ALL),
   };
 }
 

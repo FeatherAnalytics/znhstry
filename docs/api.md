@@ -1,6 +1,6 @@
 # The API
 
-Read-only JSON over HTTPS for zone standings and changes, player profiles, the leaderboards and the Calculator. A Cloudflare Worker
+Read-only JSON over HTTPS for zone standings and changes, player profiles, the leaderboards, the Atlantis tournament and the Calculator. A Cloudflare Worker
 (`api/`) reading a D1 database, meant for `api.znhstry.com`. **Off until the repository variable `API_ENABLED` is `true`**; see [Going live](#going-live).
 
 ## Run it locally
@@ -24,7 +24,9 @@ curl -H 'Authorization: Bearer local-dev-key' localhost:8787/v1/snapshots
 - **Every request sends the key** as `Authorization: Bearer <key>`. The limit is 120 requests a minute.
 - **A snapshot is the state at the end of one UTC day, and its ID is that date.** `2026-12-16` is every update before `2026-12-17T00:00:00Z`.
 - **A window runs from the end of `from` to the end of `to`.** Give `from` (`YYYY-MM-DD`) or `days`, not both; `to` defaults to the newest snapshot. `days: 7` is the newest snapshot against the one seven days earlier.
-- **A misspelled parameter is an error**, never ignored.
+- **`fields` picks what comes back, on every endpoint:** a comma-separated list, with dots for nested values, such as `fields=zone_id,description,swarm,activity.swarm.net`. Where the response is a list it picks from each row, and the counts and dates around the list stay. In a POST body it can also be a JSON list.
+- **A misspelled parameter or field is an error**, never ignored. Field names are checked against the rows found, so an empty list accepts any.
+- Names and values such as `Swarm` are matched in any case.
 - Times are UTC. Errors are `{"error": {"code", "message"}}` with a 4xx or 5xx status.
 
 ### No record is not zero
@@ -112,11 +114,33 @@ Each zone carries `before`, `after` and `activity`: `updates`, `active_days`, `c
 
 ### `GET /v1/players/{name}`
 
-One player by exact name, in any case: faction, level, status, rank, start date, all 45 medals as true or false, and `leaderboards`, their standing on the newest reading of each board they are on.
+One player by exact name, in any case: faction, level, status, rank, start date, `medals_earned` out of 45, and `leaderboards`, their standing on the newest reading of each board they are on. Add `fields=medals` for the medals themselves, each true or false; they are left out otherwise.
 
 - **Profiles are re-read about every 28 days**, sooner for some ([data.md](data.md)). `last_checked_at` says when.
 - `found: false` means QONQR showed no profile at the last check. The fields then hold the last one seen, or null if there never was one.
 - `start_date` is null until a profile's next refresh if it was last read before we collected that date.
+
+### `GET /v1/players`
+
+Players matching every filter given. The first 100, by name unless sorted; `matching_players` is how many there are in all.
+
+| Parameter | Values |
+|---|---|
+| `name` | Part of a name, in any case |
+| `faction`, `status` | One or a comma-separated list. Statuses: `active`, `on leave`, `missing in action`, `retired`, `fallen` |
+| `min_level`, `max_level`, `min_medals`, `max_medals` | Inclusive |
+| `has_medal`, `missing_medal` | One or a comma-separated list: the player has, or lacks, every one |
+| `sort`, `order` | `name` (default), `level`, `medals_earned`, `rank_points`, `start_date` or `last_checked_at`; all but `name` start with the largest or newest |
+| `limit`, `all` | As for zones |
+
+Rows are the player lookup's without `leaderboards`.
+
+```
+# everyone with all 45 medals
+/v1/players?min_medals=45&fields=name,faction,status
+# active Swarm players by level
+/v1/players?faction=swarm&status=active&sort=level
+```
 
 ### `GET /v1/leaderboards`
 
@@ -139,6 +163,37 @@ The first 100 players by rank, with `matching_players` for how many there are in
 /v1/leaderboards/bot_kills?days=7&sort=value_change&limit=10
 ```
 
+### `GET /v1/atlantis`
+
+The tournament's nineteen zones at its newest reading: bots per faction, `holder`, and `change` since the reading before. Also `zones_held` per faction, `totals`, and the tournament's dates, `running` and `winner`. During a tournament we read it every five minutes and the API follows a few minutes later; between tournaments this is the final standings.
+
+| Parameter | Values |
+|---|---|
+| `month` | `YYYY-MM`. Default the newest tournament |
+| `minutes` | Measures `change` against the reading nearest to N minutes earlier. `compared_with` says which it was |
+
+`zone` is the position (`Prime`, `Legion 1` to `6`, `Swarm 1` to `6`, `Faceless 1` to `6`) and `name` is what the site called it that month. `holder` is whoever has the most bots there.
+
+### `GET /v1/atlantis/history`
+
+The same over time, oldest first, each row with its `change` from the row before: all nineteen zones together with `zones_held`, or one zone with its `holder`.
+
+| Parameter | Values |
+|---|---|
+| `month` | As above |
+| `zone` | One position, such as `Prime` or `Legion%201` |
+| `every` | Minutes: keeps the last reading of each stretch that long, so `every=60` is hourly |
+| `limit`, `all` | The newest 100 by default |
+
+```
+# one zone, hour by hour, for a chart
+/v1/atlantis/history?zone=Prime&every=60&all=true
+```
+
+### `GET /v1/atlantis/tournaments`
+
+Every tournament on record. Readings are every five minutes from 2026-12, 30 minutes to an hour apart from 2026-09 to 2026-11, and a single one per month before that.
+
 ### `GET /v1/calculator?formation=Bot%20Booster&launches=100`
 
 ```json
@@ -156,14 +211,15 @@ Cubes for refreshes you have already counted; either or both. One Cube makes one
 ## How it is put together
 
 - `pipeline/src/znhstry/api_db.py` reads `data/raw` directly, so it needs no warehouse build. It drops the newest, unfinished day.
-- `api/schema.sql` is the database: current zones, every event, one `snapshots` row per complete day, players, and every leaderboard reading. It is always rebuildable from `data/raw`, so it is never the only copy.
+- `api/schema.sql` is the database: current zones, every event, one `snapshots` row per complete day, players, every leaderboard reading, and every Atlantis reading. It is always rebuildable from `data/raw`, so it is never the only copy.
 - It loads the whole record, not a recent slice: most zones have not changed in months, and their state is their last event however old.
 
 ## How it stays current
 
 | Workflow | When | What |
 |---|---|---|
-| `nightly.yml`, job `api` | After the nightly's main job, even one that failed | `api-sync` sends the days, profiles and leaderboard readings D1 lacks |
+| `nightly.yml`, job `api` | After the nightly's main job, even one that failed | `api-sync` sends the days, profiles, leaderboard and Atlantis readings D1 lacks |
+| `atlantis.yml`, last step | Every five minutes of a tournament | `api-sync --only atlantis` sends the new reading |
 | `deploy-api.yml` | A merge touching `api/` or `web/lib/depot.ts` | Deploys the Worker's code and key |
 | `rebuild-api.yml` | By hand | Drops and reloads the whole database |
 

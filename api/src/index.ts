@@ -1,8 +1,10 @@
 import { requireKey } from "./auth.ts";
+import { ATLANTIS_PARAMETERS, atlantisStandings, atlantisHistory, HISTORY_PARAMETERS, listTournaments } from "./atlantis.ts";
 import { calculate, refreshCubes } from "./calculator.ts";
-import { allowOnly, ApiError, flag, json, jsonObject, positiveInteger } from "./http.ts";
+import { names, parseFields, shapeResponse, type Fields, type Shape } from "./fields.ts";
+import { allowOnly, ApiError, flag, json, jsonObject, positiveInteger, type Row } from "./http.ts";
 import { leaderboard, LEADERBOARD_PARAMETERS, listBoards } from "./leaderboards.ts";
-import { playerProfile } from "./players.ts";
+import { PLAYER_PARAMETERS, playerProfile, searchPlayers } from "./players.ts";
 import { describeSnapshot, newestSnapshots, RECORD_START, resolveWindow } from "./snapshots.ts";
 import { parseSearch, SEARCH_PARAMETERS, zonesNear } from "./nearby.ts";
 import { compareZones, findZone, parseZoneIds, zoneHistory } from "./zones.ts";
@@ -16,7 +18,8 @@ export interface Env {
 interface Call {
   db: D1Database;
   params: URLSearchParams;
-  body: Record<string, unknown>;
+  body: Row;
+  fields: Fields;
   id: string | undefined;
 }
 
@@ -62,27 +65,51 @@ async function compare({ body, db }: Call) {
   return { ...window, ...(await compareZones(db, zoneIds, window)) };
 }
 
-interface Route {
+interface Route extends Shape {
   method: "GET" | "POST";
   path: RegExp;
-  /** Every query parameter or body field it reads; anything else is refused. */
+  /** Every query parameter or body field it reads besides `fields`; anything else is refused. */
   accepts: readonly string[];
-  handle: (call: Call) => unknown;
+  handle: (call: Call) => object | Promise<object>;
 }
 
 const ROUTES: Route[] = [
   { method: "GET", path: /^\/v1\/snapshots$/, accepts: [], handle: snapshots },
-  { method: "GET", path: /^\/v1\/zones\/([^/]+)\/nearby$/, accepts: SEARCH_PARAMETERS, handle: nearby },
-  { method: "GET", path: /^\/v1\/zones\/([^/]+)\/history$/, accepts: ["from", "to", "days", "daily"], handle: history },
-  { method: "POST", path: /^\/v1\/zones\/compare$/, accepts: ["zone_ids", "from", "to", "days"], handle: compare },
-  { method: "GET", path: /^\/v1\/players\/([^/]+)$/, accepts: [], handle: ({ db, id }) => playerProfile(db, id!) },
-  { method: "GET", path: /^\/v1\/leaderboards$/, accepts: [], handle: ({ db }) => listBoards(db) },
+  { method: "GET", path: /^\/v1\/zones\/([^/]+)\/nearby$/, accepts: SEARCH_PARAMETERS, rows: ["zones"], handle: nearby },
+  { method: "GET", path: /^\/v1\/zones\/([^/]+)\/history$/, accepts: ["from", "to", "days", "daily"], rows: ["updates", "daily"], handle: history },
+  { method: "POST", path: /^\/v1\/zones\/compare$/, accepts: ["zone_ids", "from", "to", "days"], rows: ["zones"], handle: compare },
+  {
+    method: "GET",
+    path: /^\/v1\/players$/,
+    accepts: PLAYER_PARAMETERS,
+    rows: ["players"],
+    onRequest: ["medals"],
+    handle: ({ db, params, fields }) => searchPlayers(db, params, names(fields, "medals")),
+  },
+  { method: "GET", path: /^\/v1\/players\/([^/]+)$/, accepts: [], onRequest: ["medals"], handle: ({ db, id }) => playerProfile(db, id!) },
+  { method: "GET", path: /^\/v1\/leaderboards$/, accepts: [], rows: ["boards"], handle: ({ db }) => listBoards(db) },
   {
     method: "GET",
     path: /^\/v1\/leaderboards\/([^/]+)$/,
     accepts: LEADERBOARD_PARAMETERS,
+    rows: ["players"],
     handle: ({ db, id, params }) => leaderboard(db, id!, params),
   },
+  {
+    method: "GET",
+    path: /^\/v1\/atlantis$/,
+    accepts: ATLANTIS_PARAMETERS,
+    rows: ["zones"],
+    handle: ({ db, params }) => atlantisStandings(db, params),
+  },
+  {
+    method: "GET",
+    path: /^\/v1\/atlantis\/history$/,
+    accepts: HISTORY_PARAMETERS,
+    rows: ["readings"],
+    handle: ({ db, params }) => atlantisHistory(db, params),
+  },
+  { method: "GET", path: /^\/v1\/atlantis\/tournaments$/, accepts: [], rows: ["tournaments"], handle: ({ db }) => listTournaments(db) },
   { method: "GET", path: /^\/v1\/calculator$/, accepts: ["formation", "launches"], handle: ({ params }) => calculate(params) },
   { method: "GET", path: /^\/v1\/calculator\/cubes$/, accepts: ["nanobot_refreshes", "energy_refreshes"], handle: ({ params }) => refreshCubes(params) },
 ];
@@ -99,8 +126,10 @@ async function respond(request: Request, env: Env): Promise<Response> {
   if (route.method !== request.method) throw new ApiError(405, "method_not_allowed", `Use ${route.method}.`);
   const id = route.path.exec(url.pathname)?.[1];
   const body = request.method === "POST" ? await jsonObject(request) : {};
-  allowOnly([...url.searchParams.keys(), ...Object.keys(body)], route.accepts);
-  return json(await route.handle({ db: env.DB, params: url.searchParams, body, id }));
+  allowOnly([...url.searchParams.keys(), ...Object.keys(body)], [...route.accepts, "fields"]);
+  const fields = parseFields(url.searchParams.get("fields") ?? body.fields);
+  const result = await route.handle({ db: env.DB, params: url.searchParams, body, fields, id });
+  return json(shapeResponse(result as Row, fields, route));
 }
 
 export default {

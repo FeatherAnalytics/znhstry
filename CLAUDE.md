@@ -57,6 +57,7 @@ uv run python -m znhstry ingest --slots 7 # force specific ring slots (day of mo
 uv run python -m znhstry boundaries       # rebuild the admin outlines
 uv run python -m znhstry api-db           # data/raw -> dist/api/*.sql, the API's whole database
 uv run python -m znhstry api-sync         # send the live API database the days it lacks; the nightly's `api` job
+uv run python -m znhstry api-sync --only atlantis  # send it new tournament readings; every five minutes in atlantis.yml
 uv run python -m znhstry export --only atlantis  # rebuild only atlantis/; patches meta.json when one is on disk
 uv run python -m znhstry export --only players   # rebuild only players/; `upload --only players` pushes it alone, as the player-refresh job does
 

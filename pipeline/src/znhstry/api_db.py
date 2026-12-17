@@ -20,6 +20,8 @@ from .profiles import MEDALS
 
 log = logging.getLogger(__name__)
 
+ATLANTIS_TABLES = ("atlantis_tournaments", "atlantis_zones", "atlantis_readings")
+
 SCHEMA = config.ROOT / "api" / "schema.sql"
 OUT = config.ROOT / "dist" / "api"
 
@@ -64,8 +66,30 @@ def open_record(raw: Path = config.RAW) -> tuple[duckdb.DuckDBPyConnection, date
         "lower(player_name) as player_key, rank, player_name, lower(faction), value "
         f"from read_parquet('{raw}/leaderboards/entries.parquet')"
     )
-    con.execute(f"create table players as {_PLAYERS.format(raw=raw, medals="{" + _MEDALS + "}")}")
+    con.execute(f"create table players as {_players_query(raw)}")
+    add_atlantis(con, raw)
     return con, newest_complete
+
+
+def add_atlantis(con: duckdb.DuckDBPyConnection, raw: Path) -> None:
+    """The tournament tables alone, which are all the five-minute job has on disk."""
+    folder = f"{raw}/atlantis"
+    con.execute(
+        "create view atlantis_tournaments as select strftime(Month, '%Y-%m') as month, "
+        "epoch_us(EndsAtUtc) // 1000000, StackingDays, BattleDays, lower(Winner) "
+        f"from read_parquet('{folder}/tournaments/*.parquet')"
+    )
+    con.execute(
+        "create view atlantis_zones as "
+        "select strftime(Month, '%Y-%m') as month, Zone, ZoneName, CubesAllowed::int "
+        f"from read_parquet('{folder}/zone_months/*.parquet')"
+    )
+    con.execute(
+        "create view atlantis_readings as select strftime(ObservedAtUtc, '%Y-%m') as month, "
+        "epoch_us(ObservedAtUtc) // 1000000 as observed_at, "
+        "Zone, LegionCount, SwarmCount, FacelessCount "
+        f"from read_parquet('{folder}/zones/*/*.parquet')"
+    )
 
 
 def export_api_db(raw: Path = config.RAW, out: Path = OUT) -> date:
@@ -79,6 +103,8 @@ def export_api_db(raw: Path = config.RAW, out: Path = OUT) -> date:
     _write_table(con, out, "300_snapshots", "snapshots", snapshots_query())
     _write_table(con, out, "400_players", "players", "from players")
     _write_table(con, out, "500_leaderboards", "leaderboards", "from leaderboards")
+    for table in ATLANTIS_TABLES:
+        _write_table(con, out, f"600_{table}", table, f"from {table}")
     log.info("api database through %s written to %s", newest_complete, out)
     return newest_complete
 
@@ -90,9 +116,11 @@ def _newest_complete_day(con: duckdb.DuckDBPyConnection) -> date:
     return newest - timedelta(days=1)
 
 
-# One row per player: the newest fetch that found a profile, and the newest fetch of any kind.
-_MEDALS = ", ".join(f"{_quote(medal)}: {column}" for medal, column in MEDALS.items())
-_PLAYERS = """
+def _players_query(raw: Path) -> str:
+    """One row per player: the newest fetch that found a profile, and the newest of any kind."""
+    medals = ", ".join(f"{_quote(medal)}: {column}" for medal, column in MEDALS.items())
+    medal_count = " + ".join(f"{column}::int" for column in MEDALS.values())
+    return f"""
     with fetches as (
         select *, lower(player_name) as player_key
         from read_parquet('{raw}/players/profiles.parquet') where scraped_at is not null
@@ -109,11 +137,11 @@ _PLAYERS = """
     select player_key, coalesce(p.display_name, c.name), c.found::int, lower(p.faction), p.level,
         p.status, p.current_rank, p.rank_points,
         strftime(p.current_rank_achieved_on, '%Y-%m-%d'), strftime(p.start_date, '%Y-%m-%d'),
-        case when p.player_key is not null then to_json({medals})::varchar end,
+        {medal_count}, case when p.player_key is not null then to_json({{{medals}}})::varchar end,
         epoch_us(c.last_checked_at) // 1000000 as last_checked_at
     from checks c left join latest p using (player_key)
     order by player_key
-"""
+    """
 
 
 def zones_query(where: str = "true") -> str:

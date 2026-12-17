@@ -62,9 +62,17 @@ def sync_api_db(raw: Path = config.RAW, run: Run | None = None) -> list[str]:
 
     _send_players(con, run)
     _send_leaderboards(con, run)
+    _send_atlantis(con, run)
     _check_totals(con, run)
     log.info("api: %d day(s) sent, database is through %s", len(days), newest)
     return days
+
+
+def sync_atlantis(raw: Path = config.RAW, run: Run | None = None) -> int:
+    """The tournament alone, after each five-minute collection. Returns the readings sent."""
+    con = duckdb.connect()
+    api_db.add_atlantis(con, raw)
+    return _send_atlantis(con, run or _connect())
 
 
 def _day_statements(con: duckdb.DuckDBPyConnection, day: str) -> list[str]:
@@ -96,6 +104,26 @@ def _send_leaderboards(con: duckdb.DuckDBPyConnection, run: Run) -> None:
         if held.get((board, day)) != count:
             query = f"from leaderboards where board = '{board}' and day = '{day}'"
             run(list(api_db.insert_statements(con, "leaderboards", query)))
+
+
+def _send_atlantis(con: duckdb.DuckDBPyConnection, run: Run) -> int:
+    """Readings D1 lacks, after the tournament rows that describe them.
+
+    Not in `_check_totals`: the nightly's copy can be older than what the five-minute job has
+    already sent, so D1 rightly holding more than this record is no fault.
+    """
+    for table in ("atlantis_tournaments", "atlantis_zones"):
+        run(list(api_db.insert_statements(con, table, f"from {table}")))
+    held = run(["SELECT DISTINCT observed_at FROM atlantis_readings"])
+    lacking = "observed_at not in (select unnest(?::bigint[]))"
+    query = f"create temp table unsent as from atlantis_readings where {lacking}"
+    con.execute(query, [[row["observed_at"] for row in held]])
+    statements = list(api_db.insert_statements(con, "atlantis_readings", "from unsent"))
+    for start in range(0, len(statements), STATEMENTS_PER_REQUEST):
+        run(statements[start : start + STATEMENTS_PER_REQUEST])
+    (readings,) = con.execute("select count(distinct observed_at) from unsent").fetchone()
+    log.info("api: sent %d Atlantis reading(s)", readings)
+    return readings
 
 
 def _check_totals(con: duckdb.DuckDBPyConnection, run: Run) -> None:

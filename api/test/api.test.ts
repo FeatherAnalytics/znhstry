@@ -74,7 +74,7 @@ test("a player lookup ignores case, and a board compares with an earlier reading
   const entry = (day: string, name: string, rank: number, value: number) =>
     env.DB.prepare(`INSERT INTO leaderboards VALUES ('world', '${day}', '${name.toLowerCase()}', ${rank}, '${name}', 'swarm', ${value})`);
   await env.DB.batch([
-    env.DB.prepare(`INSERT INTO players VALUES ('ada', 'Ada', 1, 'swarm', 100, 'Active', 'General', 5, '2026-01-01', NULL, '{"Spy":true}', 1)`),
+    env.DB.prepare(`INSERT INTO players VALUES ('ada', 'Ada', 1, 'swarm', 100, 'Active', 'General', 5, '2026-01-01', NULL, 1, '{"Spy":true,"Patriot":false}', 1), ('bo', 'Bo', 1, 'swarm', 50, 'Retired', 'Private', 1, NULL, NULL, 2, '{"Spy":true,"Patriot":true}', 1), ('cy', 'Cy', 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1)`),
     entry("2026-12-05", "Ada", 1, 900),
     entry("2026-12-05", "Bo", 2, 100),
     entry("2026-12-16", "Ada", 2, 800),
@@ -82,13 +82,29 @@ test("a player lookup ignores case, and a board compares with an earlier reading
     entry("2026-12-16", "Cy", 3, 10),
   ]);
   const player = (await call("/players/ADA")).body;
-  assert.deepEqual([player.name, player.medals.Spy, player.leaderboards], ["Ada", true, [{ board: "world", date: "2026-12-16", rank: 2, value: 800 }]]);
+  assert.deepEqual([player.name, player.medals_earned, player.medals, player.leaderboards], ["Ada", 1, undefined, [{ board: "world", date: "2026-12-16", rank: 2, value: 800 }]]);
   assert.equal((await call("/players/nobody")).status, 404);
 
   const board = (await call("/leaderboards/world?days=7&sort=value_change")).body;
   assert.deepEqual([board.date, board.compared_with], ["2026-12-16", "2026-12-05"]);
   assert.deepEqual(board.players.map((row: any) => [row.name, row.value_change, row.rank_change]), [["Bo", 850, 1], ["Ada", -100, -1], ["Cy", null, null]]);
   assert.equal((await call("/leaderboards/world?days=30")).body.error.code, "no_such_reading");
+});
+
+test("fields picks from each row, nested names included, and refuses unknown ones", async () => {
+  assert.deepEqual((await call("/players/ada?fields=level,medals")).body, { level: 100, medals: { Spy: true, Patriot: false } });
+  const picked = await call("/zones/compare", { zone_ids: [1], fields: ["zone_id", "after.swarm", "before.swarm", "before.control"] });
+  assert.deepEqual(picked.body.zones, [{ zone_id: 1, after: { swarm: 0 }, before: { swarm: 800, control: "swarm" } }]);
+  assert.equal(picked.body.to, "2026-12-16");
+  assert.equal((await call("/players/ada?fields=levle")).status, 400);
+});
+
+test("player search combines filters and refuses an unknown medal", async () => {
+  const names = async (query: string) => (await call(`/players?${query}`)).body.players.map((player: any) => player.name);
+  assert.deepEqual(await names("sort=medals_earned"), ["Bo", "Ada", "Cy"]);
+  assert.deepEqual(await names("has_medal=spy&missing_medal=patriot"), ["Ada"]);
+  assert.deepEqual(await names("faction=swarm&status=retired,active&max_level=60"), ["Bo"]);
+  assert.equal((await call("/players?has_medal=spi")).status, 400);
 });
 
 test("filters and sorting choose which zones make the 100, and all=true returns the rest", async () => {
@@ -136,4 +152,27 @@ test("held looks back over the window while has looks at the zone now", async ()
     (await call(`/zones/501/nearby?radius=1&days=7&${filter}`)).body.zones.map((zone: any) => zone.zone_id);
   assert.deepEqual(await ids("held=swarm&has=non_swarm"), [501]);
   assert.deepEqual(await ids("held=legion&sort=non_legion"), [502, 501]);
+});
+
+test("atlantis counts zones held, compares readings and thins a history", async () => {
+  const reading = (at: string, zone: string, legion: number, swarm: number) =>
+    env.DB.prepare(`INSERT INTO atlantis_readings VALUES ('2026-12', ${seconds(at)}, '${zone}', ${legion}, ${swarm}, 0)`);
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO atlantis_tournaments VALUES ('2026-12', ${seconds("2026-12-06T00:00:00Z")}, 1, 4, 'swarm')`),
+    env.DB.prepare("INSERT INTO atlantis_zones VALUES ('2026-12', 'Prime', 'Atlantis Prime', 0)"),
+    reading("2026-12-05T10:00:00Z", "Prime", 50, 10),
+    reading("2026-12-05T10:00:00Z", "Legion 1", 0, 0),
+    reading("2026-12-05T10:50:00Z", "Prime", 40, 30),
+    reading("2026-12-05T10:50:00Z", "Legion 1", 5, 0),
+    reading("2026-12-05T11:00:00Z", "Prime", 20, 90),
+    reading("2026-12-05T11:00:00Z", "Legion 1", 5, 0),
+  ]);
+  const latest = (await call("/atlantis")).body;
+  assert.deepEqual([latest.running, latest.zones_held], [false, { swarm: 1, faceless: 0, legion: 1, none: 0 }]);
+  assert.deepEqual(latest.zones[0].change, { swarm: 60, faceless: 0, legion: -20 });
+  assert.equal((await call("/atlantis?minutes=60")).body.zones[0].change.swarm, 80);
+
+  const hourly = (await call("/atlantis/history?every=60&zone=prime")).body.readings;
+  assert.deepEqual(hourly.map((row: any) => [row.observed_at, row.swarm, row.change?.swarm]), [["2026-12-05T10:50:00Z", 30, undefined], ["2026-12-05T11:00:00Z", 90, 60]]);
+  assert.equal((await call("/atlantis?month=2020-01")).body.error.code, "no_such_tournament");
 });

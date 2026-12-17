@@ -178,6 +178,16 @@ jobs:
           uv run python -m znhstry marts --only atlantis
           uv run python -m znhstry upload --marts --only atlantis
 
+      # Runs even when a publish above failed: it needs only the rows already archived. The
+      # nightly's `api` job sends whatever a failed run leaves out.
+      - name: Send the reading to the API
+        if: ${{ !cancelled() && steps.atlantis.outcome == 'success' && vars.API_ENABLED == 'true' }}
+        working-directory: pipeline
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_D1_TOKEN: ${{ secrets.CLOUDFLARE_D1_TOKEN }}
+        run: uv run python -m znhstry api-sync --only atlantis
+
       - name: Report
         if: steps.gate.outputs.run == 'true'
         env:

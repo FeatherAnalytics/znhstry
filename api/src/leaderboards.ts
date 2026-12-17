@@ -1,7 +1,7 @@
-import { badRequest, flag, oneOf, positiveInteger } from "./http.ts";
+import { badRequest, oneOf, positiveInteger, rowLimit, sortOrder } from "./http.ts";
 import { addDays, parseDate } from "./snapshots.ts";
+import { FACTIONS } from "./zones.ts";
 
-const DEFAULT_LIMIT = 100;
 // More than the longest board holds.
 const MAX_LIMIT = 10_000;
 
@@ -10,9 +10,9 @@ const MEASURES = {
   bot_kills: "bots killed, lifetime",
   captures: "zones captured, lifetime",
   zone_leads: "zones led right now",
-  harvest: "harvested, lifetime",
-  recruit: "recruited, lifetime",
-  ordnance: "ordnance used, lifetime",
+  harvest: "Qredits harvested, lifetime",
+  recruit: "recruited players who reached level 100, lifetime",
+  ordnance: "ordnance, lifetime",
 };
 const BOARDS = Object.keys(MEASURES) as (keyof typeof MEASURES)[];
 
@@ -70,14 +70,12 @@ interface EntryRow {
 
 export async function leaderboard(db: D1Database, rawBoard: string, params: URLSearchParams) {
   const board = oneOf(rawBoard, "The board", BOARDS);
-  const faction = params.has("faction") ? oneOf(params.get("faction")!, "faction", ["legion", "swarm", "faceless"]) : null;
+  const faction = params.has("faction") ? oneOf(params.get("faction")!, "faction", FACTIONS) : null;
   const sort = oneOf(params.get("sort") ?? "rank", "sort", Object.keys(SORTS) as (keyof typeof SORTS)[]);
-  const order = oneOf(params.get("order") ?? (sort === "rank" ? "asc" : "desc"), "order", ["asc", "desc"]);
+  const order = sortOrder(params, sort === "rank" ? "asc" : "desc");
   const days = params.has("days") ? positiveInteger(params.get("days"), "days", 36_500) : null;
   if (days === null && sort !== "rank") throw badRequest("invalid_parameter", "Add days: a change needs an earlier reading to compare with.");
-  const all = flag(params, "all");
-  if (all && params.has("limit")) throw badRequest("invalid_parameter", "Send limit or all, not both.");
-  const limit = all ? MAX_LIMIT : positiveInteger(params.get("limit") ?? DEFAULT_LIMIT, "limit", MAX_LIMIT);
+  const { limit } = rowLimit(params, MAX_LIMIT);
 
   const date = await readingOn(db, board, params.has("date") ? parseDate(params.get("date"), "date") : "9999-12-31");
   const comparedWith = days === null ? null : await readingOn(db, board, addDays(date, -days));

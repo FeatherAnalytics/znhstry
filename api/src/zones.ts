@@ -3,7 +3,9 @@ import { daysIn, endOf, isoTime, type Window } from "./snapshots.ts";
 
 export const MAX_ZONE_IDS = 1_000;
 
-export const CONTROL = ["none", "legion", "swarm", "faceless"] as const;
+export const FACTIONS = ["legion", "swarm", "faceless"] as const;
+/** In the order of QONQR's codes. */
+export const CONTROL = ["none", ...FACTIONS] as const;
 
 interface StateRow {
   control: number | null;

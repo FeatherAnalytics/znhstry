@@ -5,6 +5,9 @@ DROP TABLE IF EXISTS events;
 DROP TABLE IF EXISTS zones;
 DROP TABLE IF EXISTS players;
 DROP TABLE IF EXISTS leaderboards;
+DROP TABLE IF EXISTS atlantis_tournaments;
+DROP TABLE IF EXISTS atlantis_zones;
+DROP TABLE IF EXISTS atlantis_readings;
 
 -- State columns are the zone's last event through the newest snapshot; updated_at is null when it has none.
 CREATE TABLE zones (
@@ -57,6 +60,7 @@ CREATE TABLE players (
   rank_points INTEGER,
   current_rank_achieved_on TEXT,
   start_date TEXT,
+  medals_earned INTEGER,
   medals TEXT,
   last_checked_at INTEGER NOT NULL
 ) WITHOUT ROWID;
@@ -71,4 +75,33 @@ CREATE TABLE leaderboards (
   faction TEXT NOT NULL,
   value INTEGER NOT NULL,
   PRIMARY KEY (board, day, player_key)
+) WITHOUT ROWID;
+
+-- `month` is YYYY-MM throughout: one tournament a month, opening at 00:00 on the 1st.
+CREATE TABLE atlantis_tournaments (
+  month TEXT PRIMARY KEY,
+  ends_at INTEGER NOT NULL,
+  stacking_days INTEGER NOT NULL,
+  battle_days INTEGER NOT NULL,
+  winner TEXT
+) WITHOUT ROWID;
+
+-- `zone` is the position, such as Prime or Legion 1. `name` is what the site called it that month.
+CREATE TABLE atlantis_zones (
+  month TEXT NOT NULL,
+  zone TEXT NOT NULL,
+  name TEXT NOT NULL,
+  cubes_allowed INTEGER NOT NULL,
+  PRIMARY KEY (month, zone)
+) WITHOUT ROWID;
+
+-- Nineteen rows per reading: every five minutes of a tournament since December 2026, less often before.
+CREATE TABLE atlantis_readings (
+  month TEXT NOT NULL,
+  observed_at INTEGER NOT NULL,
+  zone TEXT NOT NULL,
+  legion INTEGER NOT NULL,
+  swarm INTEGER NOT NULL,
+  faceless INTEGER NOT NULL,
+  PRIMARY KEY (month, observed_at, zone)
 ) WITHOUT ROWID;

@@ -9,6 +9,7 @@ import sys
 
 from . import (
     api_db,
+    api_sync,
     atlantis,
     attribute,
     boundaries,
@@ -158,6 +159,7 @@ _DISPATCH = {
     "restore": lambda a: upload.restore_raw(prefix=a.prefix),
     "boundaries": lambda _: boundaries.export_boundaries(),
     "api-db": lambda _: api_db.export_api_db(),
+    "api-sync": lambda _: api_sync.sync_api_db(),
     "marts": lambda a: (
         marts.export_live_marts(a.only) if a.only else marts.export_marts()
     ),

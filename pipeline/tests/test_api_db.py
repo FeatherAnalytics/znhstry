@@ -1,42 +1,91 @@
-"""The newest day in the history is a fragment, and must not reach the API as a snapshot."""
+"""The API database: what a rebuild holds, and that a nightly top-up lands in the same place."""
 
-from datetime import UTC, date, datetime
+import sqlite3
+from datetime import datetime
 
 import polars as pl
+import pytest
 
-from znhstry import api_db, schema
+from znhstry import api_db, api_sync, schema
+
+LAST_SECOND = datetime(2026, 12, 16, 23, 59, 59)
+
+
+def write_raw(raw, events):
+    """`events` is (zone, when, control, legion, swarm), and each zone's newest is its state."""
+    changelog = raw / "changelog" / "year=2026"
+    changelog.mkdir(parents=True, exist_ok=True)
+    (raw / "zones").mkdir(exist_ok=True)
+    log = pl.DataFrame(
+        [(z, at, None, control, legion, swarm, 0) for z, at, control, legion, swarm in events],
+        schema=schema.CHANGELOG_DTYPES,
+        orient="row",
+    )
+    log.write_parquet(changelog / "events.parquet")
+    newest = log.sort("LastUpdateDateUtc").unique("ZoneId", keep="last")
+    newest.with_columns(
+        Description=pl.lit("O'Higgins"), RegionId=1, CountryId=1, Latitude=-0.5, Longitude=10.0,
+        TotalCount=pl.col("LegionCount") + pl.col("SwarmCount"),
+    ).select(pl.col(c).cast(t) for c, t in schema.ZONE_DTYPES.items()).write_parquet(
+        raw / "zones" / "zones.parquet"
+    )
+
+
+def rebuild(raw, out):
+    db = sqlite3.connect(":memory:")
+    db.row_factory = sqlite3.Row
+    api_db.export_api_db(raw, out)
+    for path in sorted(out.glob("*.sql")):
+        db.executescript(path.read_text())
+    return db
+
+
+def contents(db):
+    return {
+        "zones": db.execute("select * from zones order by zone_id").fetchall(),
+        "events": db.execute("select * from events order by zone_id, observed_at").fetchall(),
+        "snapshots": db.execute(
+            "select day, zone_updates, last_update_at from snapshots"
+        ).fetchall(),
+    }
+
+
+def runner(db):
+    def run(statements):
+        with db:
+            return [dict(row) for row in [db.execute(s) for s in statements][-1].fetchall()]
+
+    return run
 
 
 def test_the_sliver_after_midnight_is_left_out(tmp_path):
-    changelog = tmp_path / "raw" / "changelog" / "year=2026"
-    zones = tmp_path / "raw" / "zones"
-    changelog.mkdir(parents=True)
-    zones.mkdir(parents=True)
-    last_second = datetime(2026, 12, 16, 23, 59, 59)
     sliver = datetime(2026, 12, 17, 0, 0, 5)
-    events = {
-        "ZoneId": [7, 7],
-        "LastUpdateDateUtc": [last_second, sliver],
-        "DateCapturedUtc": [None, None],
-        "ZoneControlState": [2, 1],
-        "LegionCount": [0, 900],
-        "SwarmCount": [300, 0],
-        "FacelessCount": [0, 0],
-    }
-    pl.DataFrame(events, schema=schema.CHANGELOG_DTYPES).write_parquet(changelog / "events.parquet")
-    zone = {
-        "ZoneId": [7], "Description": ["O'Higgins"], "RegionId": [1], "CountryId": [1],
-        "ZoneControlState": [1], "DateCapturedUtc": [None], "LastUpdateDateUtc": [sliver],
-        "Latitude": [-0.5], "Longitude": [10.0],
-        "LegionCount": [900], "SwarmCount": [0], "FacelessCount": [0], "TotalCount": [900],
-    }
-    pl.DataFrame(zone, schema=schema.ZONE_DTYPES).write_parquet(zones / "zones.parquet")
+    write_raw(tmp_path, [(7, LAST_SECOND, 2, 0, 300), (7, sliver, 1, 900, 0)])
+    held = contents(rebuild(tmp_path, tmp_path / "out"))
+    assert [row["day"] for row in held["snapshots"]] == ["2026-12-16"]
+    assert len(held["events"]) == 1
+    assert (held["zones"][0]["swarm"], held["zones"][0]["legion"]) == (300, 0)
 
-    out = tmp_path / "api"
-    assert api_db.export_api_db(tmp_path / "raw", out) == date(2026, 12, 16)
 
-    at = int(last_second.replace(tzinfo=UTC).timestamp())
-    zone_sql = (out / "100_zones_000.sql").read_text()
-    assert f"(7,'O''Higgins',1,1,-0.5,10.0,-1,2,0,300,0,NULL,{at})" in zone_sql
-    assert (out / "200_events_000.sql").read_text().count("(7,") == 1
-    assert "2026-12-17" not in (out / "300_snapshots_000.sql").read_text()
+def test_topping_up_matches_a_rebuild(tmp_path):
+    before = [
+        (7, datetime(2026, 12, 15, 9), 2, 0, 100),
+        (7, LAST_SECOND, 2, 0, 300),
+        (8, datetime(2026, 12, 17, 0, 0, 5), 1, 50, 0),
+    ]
+    write_raw(tmp_path, before)
+    live = rebuild(tmp_path, tmp_path / "out")
+
+    missed_night = [
+        (8, datetime(2026, 12, 17, 18), 1, 70, 0),
+        (9, datetime(2026, 12, 18, 12), 3, 0, 0),
+        (7, datetime(2026, 12, 19, 0, 0, 3), 1, 5, 0),
+    ]
+    write_raw(tmp_path, before + missed_night)
+    assert api_sync.sync_api_db(tmp_path, runner(live)) == ["2026-12-17", "2026-12-18"]
+    assert contents(live) == contents(rebuild(tmp_path, tmp_path / "out"))
+    assert api_sync.sync_api_db(tmp_path, runner(live)) == []
+
+    live.execute("delete from events where zone_id = 8")
+    with pytest.raises(SystemExit, match="Rebuild"):
+        api_sync.sync_api_db(tmp_path, runner(live))

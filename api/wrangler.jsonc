@@ -1,13 +1,15 @@
-// The read-only API over the zone record. Not deployed yet: it has no route and no remote
-// database. `npm run dev` serves it locally from the database `npm run load` fills.
+// The read-only API over the zone record, deployed by .github/workflows/deploy-api.yml.
+// `npm run dev` serves it locally from the database `npm run load` fills.
 {
   "name": "znhstry-api",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
+  // Found by name, so there is no database_id to keep in step after a rebuild elsewhere.
   "d1_databases": [{ "binding": "DB", "database_name": "znhstry-api" }],
   "ratelimits": [
     { "name": "RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 120, "period": 60 } }
   ],
+  "routes": [{ "pattern": "api.znhstry.com", "custom_domain": true }],
   "observability": { "enabled": true },
   "workers_dev": false
 }

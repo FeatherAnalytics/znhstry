@@ -1,9 +1,9 @@
 # The API
 
 Read-only JSON over HTTPS for zone standings and changes, plus the Calculator. A Cloudflare Worker
-(`api/`) reading a D1 database. **Not deployed yet**: it runs locally only, and the nightly does not update it.
+(`api/`) reading a D1 database, meant for `api.znhstry.com`. **Off until the repository variable `API_ENABLED` is `true`**; see [Going live](#going-live).
 
-## Run it
+## Run it locally
 
 ```bash
 cd pipeline && uv run python -m znhstry restore   # data/raw, only if this clone has none
@@ -110,5 +110,24 @@ Cubes for refreshes you have already counted; either or both. One Cube makes one
 ## How it is put together
 
 - `pipeline/src/znhstry/api_db.py` reads `data/raw` directly, so it needs no warehouse build. It drops the newest, unfinished day.
-- `api/schema.sql` is the database: current zones, every event, and one `snapshots` row per complete day, written last. It is always rebuildable from `data/raw`.
+- `api/schema.sql` is the database: current zones, every event, and one `snapshots` row per complete day, written last. It is always rebuildable from `data/raw`, so it is never the only copy.
 - It loads the whole record, not a recent slice: most zones have not changed in months, and their state is their last event however old.
+
+## How it stays current
+
+| Workflow | When | What |
+|---|---|---|
+| `nightly.yml`, job `api` | After the nightly's main job, even one that failed | `api-sync` sends the days D1 lacks |
+| `deploy-api.yml` | A merge touching `api/` or `web/lib/depot.ts` | Deploys the Worker's code and key |
+| `rebuild-api.yml` | By hand | Drops and reloads the whole database |
+
+- **`api-sync` compares update counts per day** and sends any day that differs, so a missed night heals itself and a second run sends nothing. Each day goes as one batch, its `snapshots` row last. It then checks D1's zone and event totals against the record and fails red if they disagree.
+- **It uses D1's query endpoint, not a file import**, because an import takes the database offline while it runs. The rebuild does import, so the API is down until it finishes.
+- **When a sync fails the API keeps serving its last complete day.** A day's values corrected upstream without changing its update count are not noticed; rebuild for that.
+
+## Going live
+
+1. Turn on the Workers Paid plan ($5 a month). The free plan caps a database at 500 MB and 100,000 row writes a day.
+2. Add two repository secrets: `CLOUDFLARE_D1_TOKEN`, a Cloudflare token with only Account → D1 → Edit, and `ZNHSTRY_API_KEY`, a long random string callers will send.
+3. Merge, then run **Rebuild the API database**. It creates the database and loads it.
+4. Set the repository variable `API_ENABLED` to `true`, then run **Deploy the API**.

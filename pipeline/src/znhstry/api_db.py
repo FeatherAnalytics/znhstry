@@ -1,6 +1,7 @@
 """The API's database as SQL files: ``data/raw`` -> ``dist/api/*.sql``.
 
-A full rebuild. `npm run load` in `api/` runs the files in name order against D1.
+A full rebuild, for a local copy, the first load and a schema change. `npm run load` in `api/`
+runs the files in name order against D1. The nightly uses `api_sync`, which sends only what is new.
 """
 
 from __future__ import annotations
@@ -34,8 +35,8 @@ _STATE = """
 """
 
 
-def export_api_db(raw: Path = config.RAW, out: Path = OUT) -> date:
-    """Write the load files and return the newest complete day they hold."""
+def open_record(raw: Path = config.RAW) -> tuple[duckdb.DuckDBPyConnection, date]:
+    """A connection holding `raw_zones` and `events`, and the newest complete day it reaches."""
     con = duckdb.connect()
     con.execute(
         f"create view changelog as select ZoneId as zone_id, LastUpdateDateUtc as ts, {_STATE} "
@@ -47,13 +48,18 @@ def export_api_db(raw: Path = config.RAW, out: Path = OUT) -> date:
     con.execute(
         "create table events as from changelog where ts < ?", [newest_complete + timedelta(days=1)]
     )
+    return con, newest_complete
 
+
+def export_api_db(raw: Path = config.RAW, out: Path = OUT) -> date:
+    """Write the load files and return the newest complete day they hold."""
+    con, newest_complete = open_record(raw)
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     shutil.copyfile(SCHEMA, out / "000_schema.sql")
-    _write_table(con, out, "100_zones", "zones", _ZONES)
-    _write_table(con, out, "200_events", "events", _EVENTS)
-    _write_table(con, out, "300_snapshots", "snapshots", _SNAPSHOTS.format(now=int(time.time())))
+    _write_table(con, out, "100_zones", "zones", zones_query())
+    _write_table(con, out, "200_events", "events", events_query())
+    _write_table(con, out, "300_snapshots", "snapshots", snapshots_query())
     log.info("api database through %s written to %s", newest_complete, out)
     return newest_complete
 
@@ -65,7 +71,8 @@ def _newest_complete_day(con: duckdb.DuckDBPyConnection) -> date:
     return newest - timedelta(days=1)
 
 
-_ZONES = """
+def zones_query(where: str = "true") -> str:
+    return f"""
     select z.ZoneId, z.Description, z.CountryId, z.RegionId, z.Latitude, z.Longitude,
         floor(z.Latitude)::int, coalesce(e.control, 0), coalesce(e.legion, 0),
         coalesce(e.swarm, 0), coalesce(e.faceless, 0), e.captured_at, e.observed_at
@@ -73,18 +80,23 @@ _ZONES = """
     left join (
         from events qualify row_number() over (partition by zone_id order by observed_at desc) = 1
     ) e on e.zone_id = z.ZoneId
+    where {where}
     order by z.ZoneId
-"""
+    """
 
-_EVENTS = """
+
+def events_query(where: str = "true") -> str:
+    return f"""
     select zone_id, observed_at, control, legion, swarm, faceless, captured_at
-    from events order by zone_id, observed_at
-"""
+    from events where {where} order by zone_id, observed_at
+    """
 
-_SNAPSHOTS = """
-    select strftime(ts, '%Y-%m-%d'), count(*), max(observed_at), {now}
-    from events group by 1 order by 1
-"""
+
+def snapshots_query(where: str = "true") -> str:
+    return f"""
+    select strftime(ts, '%Y-%m-%d'), count(*), max(observed_at), {int(time.time())}
+    from events where {where} group by 1 order by 1
+    """
 
 
 def _literal(value: object) -> str:
@@ -95,9 +107,12 @@ def _literal(value: object) -> str:
     return repr(value)
 
 
-def _statements(con: duckdb.DuckDBPyConnection, table: str, query: str) -> Iterator[str]:
+def insert_statements(
+    con: duckdb.DuckDBPyConnection, table: str, query: str
+) -> Iterator[str]:
     cursor = con.execute(query)
-    head = f"INSERT INTO {table} VALUES\n"
+    # OR REPLACE so that sending the same rows twice leaves one copy.
+    head = f"INSERT OR REPLACE INTO {table} VALUES\n"
     rows: list[str] = []
     size = 0
     while batch := cursor.fetchmany(100_000):
@@ -117,7 +132,7 @@ def _write_table(
     con: duckdb.DuckDBPyConnection, out: Path, stem: str, table: str, query: str
 ) -> None:
     part, size, handle = 0, MAX_FILE_BYTES, None
-    for statement in _statements(con, table, query):
+    for statement in insert_statements(con, table, query):
         if size >= MAX_FILE_BYTES:
             if handle:
                 handle.close()

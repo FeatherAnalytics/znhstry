@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "load": "for f in ../dist/api/*.sql; do wrangler d1 execute znhstry-api --local --yes --file \"$f\" || exit 1; done",
+    "load:remote": "for f in ../dist/api/*.sql; do wrangler d1 execute znhstry-api --remote --yes --file \"$f\" || exit 1; done",
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.ts"
   },

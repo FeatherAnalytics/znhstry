@@ -1,0 +1,71 @@
+name: Deploy the API
+
+# The Worker behind api.znhstry.com. Only its code: the data is the nightly's `api` job and
+# rebuild-api.yml. It finds its database by name, so run that rebuild once before this.
+#
+# Nothing here runs until the repository variable API_ENABLED is `true`.
+#
+# The token needs what deploy.yml's does plus Account -> D1 -> Edit. ZNHSTRY_API_KEY is the
+# key callers send; rotating it is: replace the repository secret, re-run this workflow.
+
+on:
+  push:
+    branches: [main]
+    # The Calculator endpoint imports the site's own arithmetic.
+    paths: ["api/**", "web/lib/depot.ts", ".github/workflows/deploy-api.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-api
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: vars.API_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+
+      - name: Type check and test
+        working-directory: api
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+
+      - name: Check the API key is set
+        env:
+          API_KEY: ${{ secrets.ZNHSTRY_API_KEY }}
+        run: test -n "$API_KEY" || { echo "::error::the ZNHSTRY_API_KEY secret is not set"; exit 1; }
+
+      - name: Deploy
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: api
+          command: deploy
+          wranglerVersion: "4"
+          secrets: |
+            API_KEY
+        env:
+          API_KEY: ${{ secrets.ZNHSTRY_API_KEY }}
+
+      # A new custom domain takes a minute or two to get its certificate.
+      - name: Check it answers
+        env:
+          API_KEY: ${{ secrets.ZNHSTRY_API_KEY }}
+        run: |
+          curl -sf --retry 20 --retry-delay 15 --retry-all-errors \
+            -H "Authorization: Bearer $API_KEY" https://api.znhstry.com/v1/snapshots \
+            | jq -r '"serving through \(.latest.id)"' >> "$GITHUB_STEP_SUMMARY"

@@ -34,7 +34,7 @@ before(async () => {
     event(1, "2026-12-14T12:00:00Z", 2, 500),
     event(1, "2026-12-15T23:59:59Z", 2, 800),
     event(1, "2026-12-16T00:00:00Z", 0, 0),
-    "INSERT INTO snapshots VALUES ('2026-12-15', 1, 0, 0, 0), ('2026-12-16', 1, 0, 0, 0)",
+    "INSERT INTO snapshots VALUES ('2026-12-15', 1, 0, 0), ('2026-12-16', 1, 0, 0)",
   ];
   await env.DB.batch(statements.map((sql) => env.DB.prepare(sql)));
 });
@@ -60,4 +60,25 @@ test("compare splits days at midnight and tells a measured zero from no data", a
   assert.deepEqual(emptied.activity.swarm, { gained: 0, lost: 800 });
   assert.deepEqual([untouched.after.swarm, untouched.after.recorded], [0, false]);
   assert.deepEqual(body.unknown_zone_ids, [99]);
+});
+
+test("filters and sorting choose which zones make the 100, and all=true returns the rest", async () => {
+  const crowd = Array.from({ length: 150 }, (_, i) => 1000 + i);
+  await env.DB.batch(
+    crowd.flatMap((id) => {
+      const swarm = id - 900;
+      const at = seconds("2026-12-16T10:00:00Z");
+      return [
+        `INSERT INTO zones VALUES (${id}, 'Crowd', 1, 1, 60, 60, 60, 2, 0, ${swarm}, 0, NULL, ${at})`,
+        `INSERT INTO events VALUES (${id}, ${seconds("2026-12-10T10:00:00Z")}, 2, 0, 500, 0, NULL), (${id}, ${at}, 2, 0, ${swarm}, 0, NULL)`,
+      ].map((sql) => env.DB.prepare(sql));
+    }),
+  );
+  const search = "/zones/1000/nearby?radius=1&control=swarm&lost=swarm&days=3&sort=swarm_lost";
+  const top = (await call(search)).body;
+  assert.deepEqual([top.matching_zones, top.returned_zones], [150, 100]);
+  assert.deepEqual([top.zones[0].zone_id, top.zones[0].activity.swarm.lost], [1000, 400]);
+  assert.equal((await call(`${search}&all=true`)).body.returned_zones, 150);
+  assert.equal((await call("/zones/1000/nearby?radius=1&gained=swarm&days=3")).body.matching_zones, 0);
+  assert.equal((await call("/zones/1000/nearby?radius=1&lost=swarm")).status, 400);
 });

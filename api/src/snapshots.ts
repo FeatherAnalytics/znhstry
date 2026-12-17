@@ -6,7 +6,6 @@ const DAY_SECONDS = 86_400;
 
 export interface SnapshotRow {
   day: string;
-  partial: number;
   zone_updates: number;
   last_update_at: number;
   loaded_at: number;
@@ -29,7 +28,6 @@ export const describeSnapshot = (row: SnapshotRow) => ({
   last_update_at: isoTime(row.last_update_at),
   loaded_at: isoTime(row.loaded_at),
   zone_updates: row.zone_updates,
-  partial: row.partial === 1,
 });
 
 export async function newestSnapshots(db: D1Database): Promise<{ latest: SnapshotRow; previous: SnapshotRow }> {
@@ -66,13 +64,4 @@ export function resolveWindow(input: { from?: unknown; to?: unknown; days?: unkn
   const from = parseDay(input.from, "from", latest);
   if (from >= to) throw badRequest("invalid_parameter", "from must be before to.");
   return { from, to };
-}
-
-/** The window's days that upstream mostly lost, whose changes are missing or dated later. */
-export async function partialDays(db: D1Database, { from, to }: Window): Promise<string[]> {
-  const { results } = await db
-    .prepare("SELECT day FROM snapshots WHERE partial = 1 AND day BETWEEN ? AND ? ORDER BY day")
-    .bind(from, to)
-    .all<{ day: string }>();
-  return results.map((row) => row.day);
 }

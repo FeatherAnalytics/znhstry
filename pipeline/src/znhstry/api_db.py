@@ -26,10 +26,6 @@ MAX_STATEMENT_BYTES = 90_000
 # Wrangler reads a local file into one string, which Node caps at about 512 MB.
 MAX_FILE_BYTES = 50_000_000
 
-# Since 2020 a whole day has never had under 300 updates, while 18 days hold 2 to 19: days
-# upstream mostly lost. Earlier years are too thin for a count to tell the two apart.
-PARTIAL_BELOW = 100
-
 # The columns zones and events share, floored because a cast rounds 23:59:59.5 into the next day.
 _STATE = """
     ZoneControlState as control, LegionCount as legion, SwarmCount as swarm,
@@ -52,13 +48,12 @@ def export_api_db(raw: Path = config.RAW, out: Path = OUT) -> date:
         "create table events as from changelog where ts < ?", [newest_complete + timedelta(days=1)]
     )
 
-    snapshots = _SNAPSHOTS.format(partial_below=PARTIAL_BELOW, now=int(time.time()))
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     shutil.copyfile(SCHEMA, out / "000_schema.sql")
     _write_table(con, out, "100_zones", "zones", _ZONES)
     _write_table(con, out, "200_events", "events", _EVENTS)
-    _write_table(con, out, "300_snapshots", "snapshots", snapshots)
+    _write_table(con, out, "300_snapshots", "snapshots", _SNAPSHOTS.format(now=int(time.time())))
     log.info("api database through %s written to %s", newest_complete, out)
     return newest_complete
 
@@ -87,8 +82,7 @@ _EVENTS = """
 """
 
 _SNAPSHOTS = """
-    select strftime(ts, '%Y-%m-%d'), count(*),
-        (min(ts) >= '2020-01-01' and count(*) < {partial_below})::int, max(observed_at), {now}
+    select strftime(ts, '%Y-%m-%d'), count(*), max(observed_at), {now}
     from events group by 1 order by 1
 """
 

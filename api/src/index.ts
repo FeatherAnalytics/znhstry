@@ -1,8 +1,9 @@
 import { requireKey } from "./auth.ts";
 import { calculate } from "./calculator.ts";
 import { ApiError, json, jsonObject, positiveInteger } from "./http.ts";
-import { describeSnapshot, newestSnapshots, partialDays, RECORD_START, resolveWindow } from "./snapshots.ts";
-import { compareZones, findZone, parseRadius, parseZoneIds, zoneHistory, zonesNear } from "./zones.ts";
+import { describeSnapshot, newestSnapshots, RECORD_START, resolveWindow } from "./snapshots.ts";
+import { parseSearch, zonesNear } from "./nearby.ts";
+import { compareZones, findZone, parseZoneIds, zoneHistory } from "./zones.ts";
 
 export interface Env {
   DB: D1Database;
@@ -25,11 +26,18 @@ async function snapshots({ db }: Call) {
 }
 
 async function nearby(call: Call) {
-  const { radius, unit, km } = parseRadius(call.params.get("radius"), call.params.get("unit"));
+  const search = parseSearch(call.params);
   const center = await findZone(call.db, zoneIdOf(call));
   const { latest } = await newestSnapshots(call.db);
-  const zones = await zonesNear(call.db, center, km, unit);
-  return { snapshot_id: latest.day, center_zone_id: center.zone_id, radius, unit, count: zones.length, zones };
+  const window = search.days === null ? null : resolveWindow({ days: search.days }, latest.day, search.days);
+  return {
+    snapshot_id: latest.day,
+    center_zone_id: center.zone_id,
+    radius: search.radius,
+    unit: search.unit,
+    window,
+    ...(await zonesNear(call.db, center, search, window)),
+  };
 }
 
 async function history(call: Call) {
@@ -40,7 +48,6 @@ async function history(call: Call) {
     zone_id: zone.zone_id,
     description: zone.description,
     ...window,
-    partial_days: await partialDays(call.db, window),
     ...(await zoneHistory(call.db, zone.zone_id, window)),
   };
 }
@@ -50,7 +57,7 @@ async function compare({ request, db }: Call) {
   const zoneIds = parseZoneIds(body.zone_ids);
   const { latest } = await newestSnapshots(db);
   const window = resolveWindow(body, latest.day, 1);
-  return { ...window, partial_days: await partialDays(db, window), ...(await compareZones(db, zoneIds, window)) };
+  return { ...window, ...(await compareZones(db, zoneIds, window)) };
 }
 
 interface Route {

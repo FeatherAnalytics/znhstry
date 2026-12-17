@@ -39,7 +39,6 @@ CREATE TABLE events (
 CREATE TABLE snapshots (
   day TEXT PRIMARY KEY,
   zone_updates INTEGER NOT NULL,
-  partial INTEGER NOT NULL,
   last_update_at INTEGER NOT NULL,
   loaded_at INTEGER NOT NULL
 ) WITHOUT ROWID;

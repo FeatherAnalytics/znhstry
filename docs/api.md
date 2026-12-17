@@ -26,41 +26,61 @@ curl -H 'Authorization: Bearer local-dev-key' localhost:8787/v1/snapshots
 - **A window runs from the end of `from` to the end of `to`.** Give `from` (`YYYY-MM-DD`) or `days`, not both; `to` defaults to the newest snapshot. `days: 7` is the newest snapshot against the one seven days earlier.
 - Times are UTC. Errors are `{"error": {"code", "message"}}` with a 4xx or 5xx status.
 
-### Missing is not zero
+### No record is not zero
 
 | What the response says | Meaning |
 |---|---|
-| `recorded: true`, counts 0 | Measured: the zone was empty |
-| `recorded: false`, counts 0 | A real zone with no update on record by then. Usually never played; before late 2018 it can also mean nobody had collected it yet ([data.md](data.md)) |
+| `recorded: true`, counts 0 | The zone's last update left it empty |
+| `recorded: false`, counts 0 | A real zone with no update on record by then |
 | ID in `unknown_zone_ids` | Not a zone |
-| `no_such_snapshot` error | The date is outside the record, or that day is not complete yet |
-| Date in `partial_days`, or `partial: true` | Upstream lost most of that day: 18 days from 2021 to 2026 hold 2 to 19 updates against a usual 2,000. Counts stand as last seen |
+| `no_such_snapshot` error | The date is before the record, or that day has not finished and loaded |
 
 ## Endpoints
 
 ### `GET /v1/snapshots`
 
-`latest` and `previous`, each with `id`, `as_of`, `last_update_at`, `loaded_at`, `zone_updates` and `partial`.
+`latest` and `previous`, each with `id`, `as_of`, `last_update_at`, `loaded_at` and `zone_updates`.
 
 **Readiness:** poll until `latest.id` is yesterday's UTC date. A snapshot appears only when its day is complete and loaded.
 
-### `GET /v1/zones/{id}/nearby?radius=25&unit=km`
+### `GET /v1/zones/{id}/nearby`
 
-Every zone within the radius, nearest first, the center included. `unit` is `km` (default, up to 100) or `mi` (up to 62.1).
+Zones within a radius of a zone, the center included, filtered and sorted. **Returns the first 100 in sort order**; `matching_zones` is how many there are in all.
 
-```json
-{"snapshot_id": "2026-12-16", "center_zone_id": 9420, "radius": 2, "unit": "mi", "count": 2, "zones": [
-  {"zone_id": 9439, "description": "North Wagga", "country_id": 13, "region_id": 143,
-   "latitude": -35.1, "longitude": 147.38333, "distance": 1.488, "recorded": true, "control": "swarm",
-   "swarm": 17164077, "faceless": 0, "legion": 0,
-   "captured_at": "2013-03-11T20:42:31Z", "last_update_at": "2026-12-12T00:21:16Z"}]}
+| Parameter | Values |
+|---|---|
+| `radius` | Required. Up to 2,000 km or 1,242 miles |
+| `unit` | `km` (default) or `mi` |
+| `control` | `legion`, `swarm`, `faceless` or `none`. QONQR's holder, which a zone keeps after its last bot is gone |
+| `days` | Adds each zone's `activity` over the last N days. Required by the next row and by the activity sorts |
+| `changed`, `gained`, `lost` | `any` or a faction: only zones where those bots moved that way in the window. Combined filters must all match |
+| `sort` | `distance` (default), `bots`, `legion`, `swarm`, `faceless`, `last_update`; with `days`: `changed`, `gained`, `lost`, or one faction as `swarm_lost`, `legion_gained` and so on |
+| `order` | `asc` or `desc`. Distance defaults to nearest first, everything else to largest or newest first |
+| `all` | `true` returns every match, up to 50,000. Beyond that it is an error, never a cut-off list |
+
+**`lost` means any drop between two updates, even if the zone gained more than it lost.** Compare `gained` with `lost` in `activity` for the net.
+
+```
+# every zone within 25 miles
+/v1/zones/1536350/nearby?radius=25&unit=mi&all=true
+# zones within 30 miles whose bot count changed in the last 3 days
+/v1/zones/1536350/nearby?radius=30&unit=mi&days=3&changed=any
+# Legion zones within 10 miles that lost Legion bots in the last 30 days
+/v1/zones/1536350/nearby?radius=10&unit=mi&control=legion&days=30&lost=legion
+# Swarm zones within 1,000 miles that lost Swarm bots in the last 3 days, biggest losses first
+/v1/zones/1536350/nearby?radius=1000&unit=mi&control=swarm&days=3&lost=swarm&sort=swarm_lost
 ```
 
-Nothing is cut off, so a dense area is a large response: 100 km in central Java is about 44,000 zones and 11 MB.
+```json
+{"snapshot_id": "2026-12-16", "center_zone_id": 1536350, "radius": 10, "unit": "mi",
+ "window": {"from": "2026-11-16", "to": "2026-12-16"}, "matching_zones": 1, "returned_zones": 1, "zones": [
+  {"zone_id": 1534588, "description": "White Rock", "distance": 9.007, "control": "legion", "legion": 653282, "...": "...",
+   "activity": {"legion": {"gained": 107280, "lost": 61384}, "...": "..."}}]}
+```
 
 ### `POST /v1/zones/compare`
 
-Body: `{"zone_ids": [9420, 2], "days": 30}`, up to 1,000 IDs. With no dates it compares the two newest snapshots.
+Body: `{"zone_ids": [9420, 2], "days": 30}`, up to 1,000 IDs, and every ID sent is answered. With no dates it compares the two newest snapshots.
 
 Each zone carries `before`, `after` and `activity`: `updates`, `active_days`, `control_changes`, and bots `gained` and `lost` per faction. Gains and losses add up the steps between updates, usually one a day, so bots launched and destroyed between two updates never show. A zone's first update counts as a gain from zero.
 

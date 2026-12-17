@@ -104,6 +104,9 @@ See [docs/data.md](docs/data.md) for data sources, battle reports, Atlantis tour
   Voivodeship") is upstream's, not ours.
   `tests/assert_region_membership_matches_the_game.sql` fails if a zone with a `region_id`
   ever loses its label.
+- **A day with few updates is a whole day. Never call it partial, incomplete or missing.** The
+  data we have is the data that exists. Do not infer loss from a low count, flag it, filter it
+  out or estimate around it. The only unfinished day is the newest one, until events after it arrive.
 - **Do not hardcode a max ZoneId.** New zones appear above the previous maximum. Ingest
   discovers them because they arrive in the daily CSVs like any other change.
 - **Every input to a deck.gl binary attribute belongs in its `updateTriggers`.** `ZoneMap`

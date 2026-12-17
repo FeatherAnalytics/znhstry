@@ -3,6 +3,8 @@
 DROP TABLE IF EXISTS snapshots;
 DROP TABLE IF EXISTS events;
 DROP TABLE IF EXISTS zones;
+DROP TABLE IF EXISTS players;
+DROP TABLE IF EXISTS leaderboards;
 
 -- State columns are the zone's last event through the newest snapshot; updated_at is null when it has none.
 CREATE TABLE zones (
@@ -41,4 +43,32 @@ CREATE TABLE snapshots (
   zone_updates INTEGER NOT NULL,
   last_update_at INTEGER NOT NULL,
   loaded_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
+-- Keyed by lowercase name. Profile columns are null for a name whose profile QONQR has never shown us.
+CREATE TABLE players (
+  player_key TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  found INTEGER NOT NULL,
+  faction TEXT,
+  level INTEGER,
+  status TEXT,
+  current_rank TEXT,
+  rank_points INTEGER,
+  current_rank_achieved_on TEXT,
+  start_date TEXT,
+  medals TEXT,
+  last_checked_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
+-- Every stored reading of the seven top-level boards. `day` is the day it was read.
+CREATE TABLE leaderboards (
+  board TEXT NOT NULL,
+  day TEXT NOT NULL,
+  player_key TEXT NOT NULL,
+  rank INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  faction TEXT NOT NULL,
+  value INTEGER NOT NULL,
+  PRIMARY KEY (board, day, player_key)
 ) WITHOUT ROWID;

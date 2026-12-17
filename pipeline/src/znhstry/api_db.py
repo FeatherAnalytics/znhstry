@@ -16,6 +16,7 @@ from pathlib import Path
 import duckdb
 
 from . import config
+from .profiles import MEDALS
 
 log = logging.getLogger(__name__)
 
@@ -35,8 +36,18 @@ _STATE = """
 """
 
 
+def _quote(text: str) -> str:
+    return "'" + text.replace("'", "''") + "'"
+
+
+def _literal(value: object) -> str:
+    if value is None:
+        return "NULL"
+    return _quote(value) if isinstance(value, str) else repr(value)
+
+
 def open_record(raw: Path = config.RAW) -> tuple[duckdb.DuckDBPyConnection, date]:
-    """A connection holding `raw_zones` and `events`, and the newest complete day it reaches."""
+    """A connection holding the record, and the newest complete day its `events` reach."""
     con = duckdb.connect()
     con.execute(
         f"create view changelog as select ZoneId as zone_id, LastUpdateDateUtc as ts, {_STATE} "
@@ -48,6 +59,12 @@ def open_record(raw: Path = config.RAW) -> tuple[duckdb.DuckDBPyConnection, date
     con.execute(
         "create table events as from changelog where ts < ?", [newest_complete + timedelta(days=1)]
     )
+    con.execute(
+        "create view leaderboards as select board, strftime(date, '%Y-%m-%d') as day, "
+        "lower(player_name) as player_key, rank, player_name, lower(faction), value "
+        f"from read_parquet('{raw}/leaderboards/entries.parquet')"
+    )
+    con.execute(f"create table players as {_PLAYERS.format(raw=raw, medals="{" + _MEDALS + "}")}")
     return con, newest_complete
 
 
@@ -60,6 +77,8 @@ def export_api_db(raw: Path = config.RAW, out: Path = OUT) -> date:
     _write_table(con, out, "100_zones", "zones", zones_query())
     _write_table(con, out, "200_events", "events", events_query())
     _write_table(con, out, "300_snapshots", "snapshots", snapshots_query())
+    _write_table(con, out, "400_players", "players", "from players")
+    _write_table(con, out, "500_leaderboards", "leaderboards", "from leaderboards")
     log.info("api database through %s written to %s", newest_complete, out)
     return newest_complete
 
@@ -69,6 +88,32 @@ def _newest_complete_day(con: duckdb.DuckDBPyConnection) -> date:
     fragment and its presence proves the day before was read whole. Same rule as `plan_slots`."""
     (newest,) = con.execute("select max(ts)::date from changelog").fetchone()
     return newest - timedelta(days=1)
+
+
+# One row per player: the newest fetch that found a profile, and the newest fetch of any kind.
+_MEDALS = ", ".join(f"{_quote(medal)}: {column}" for medal, column in MEDALS.items())
+_PLAYERS = """
+    with fetches as (
+        select *, lower(player_name) as player_key
+        from read_parquet('{raw}/players/profiles.parquet') where scraped_at is not null
+    ),
+    checks as (
+        select player_key, arg_max(player_name, scraped_at) as name,
+            arg_max(found, scraped_at) as found, max(scraped_at) as last_checked_at
+        from fetches group by player_key
+    ),
+    latest as (
+        from fetches where found
+        qualify row_number() over (partition by player_key order by scraped_at desc) = 1
+    )
+    select player_key, coalesce(p.display_name, c.name), c.found::int, lower(p.faction), p.level,
+        p.status, p.current_rank, p.rank_points,
+        strftime(p.current_rank_achieved_on, '%Y-%m-%d'), strftime(p.start_date, '%Y-%m-%d'),
+        case when p.player_key is not null then to_json({medals})::varchar end,
+        epoch_us(c.last_checked_at) // 1000000 as last_checked_at
+    from checks c left join latest p using (player_key)
+    order by player_key
+"""
 
 
 def zones_query(where: str = "true") -> str:
@@ -97,14 +142,6 @@ def snapshots_query(where: str = "true") -> str:
     select strftime(ts, '%Y-%m-%d'), count(*), max(observed_at), {int(time.time())}
     from events where {where} group by 1 order by 1
     """
-
-
-def _literal(value: object) -> str:
-    if value is None:
-        return "NULL"
-    if isinstance(value, str):
-        return "'" + value.replace("'", "''") + "'"
-    return repr(value)
 
 
 def insert_statements(

@@ -62,6 +62,35 @@ test("compare splits days at midnight and tells a measured zero from no data", a
   assert.deepEqual(body.unknown_zone_ids, [99]);
 });
 
+test("daily history fills quiet days and keeps each day's last state", async () => {
+  const { body } = await call("/zones/1/history?from=2026-12-12&daily=true");
+  assert.deepEqual(
+    body.daily.map((day: any) => [day.date, day.recorded, day.swarm, day.updates]),
+    [["2026-12-13", false, 0, 0], ["2026-12-14", true, 500, 1], ["2026-12-15", true, 800, 1], ["2026-12-16", true, 0, 1]],
+  );
+});
+
+test("a player lookup ignores case, and a board compares with an earlier reading", async () => {
+  const entry = (day: string, name: string, rank: number, value: number) =>
+    env.DB.prepare(`INSERT INTO leaderboards VALUES ('world', '${day}', '${name.toLowerCase()}', ${rank}, '${name}', 'swarm', ${value})`);
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO players VALUES ('ada', 'Ada', 1, 'swarm', 100, 'Active', 'General', 5, '2026-01-01', NULL, '{"Spy":true}', 1)`),
+    entry("2026-12-05", "Ada", 1, 900),
+    entry("2026-12-05", "Bo", 2, 100),
+    entry("2026-12-16", "Ada", 2, 800),
+    entry("2026-12-16", "Bo", 1, 950),
+    entry("2026-12-16", "Cy", 3, 10),
+  ]);
+  const player = (await call("/players/ADA")).body;
+  assert.deepEqual([player.name, player.medals.Spy, player.leaderboards], ["Ada", true, [{ board: "world", date: "2026-12-16", rank: 2, value: 800 }]]);
+  assert.equal((await call("/players/nobody")).status, 404);
+
+  const board = (await call("/leaderboards/world?days=7&sort=value_change")).body;
+  assert.deepEqual([board.date, board.compared_with], ["2026-12-16", "2026-12-05"]);
+  assert.deepEqual(board.players.map((row: any) => [row.name, row.value_change, row.rank_change]), [["Bo", 850, 1], ["Ada", -100, -1], ["Cy", null, null]]);
+  assert.equal((await call("/leaderboards/world?days=30")).body.error.code, "no_such_reading");
+});
+
 test("filters and sorting choose which zones make the 100, and all=true returns the rest", async () => {
   const crowd = Array.from({ length: 150 }, (_, i) => 1000 + i);
   await env.DB.batch(
@@ -82,6 +111,11 @@ test("filters and sorting choose which zones make the 100, and all=true returns 
   assert.equal((await call("/zones/1000/nearby?radius=1&gained=swarm&days=3")).body.matching_zones, 0);
   assert.equal((await call("/zones/1000/nearby?radius=1&lost=swarm")).status, 400);
 
+  const area = (await call("/zones/1000/nearby?radius=1&days=3&daily=true&limit=1")).body;
+  const now = crowd.reduce((sum, id) => sum + id - 900, 0);
+  assert.equal(area.totals.swarm, now);
+  assert.deepEqual(area.daily.map((day: any) => day.swarm), [75_000, 75_000, now]);
+
   // Down 100 and back up 150 is a gain, not a loss, but it is a change.
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO events VALUES (1149, ${seconds("2026-12-16T12:00:00Z")}, 2, 0, 100, 0, NULL), (1149, ${seconds("2026-12-16T13:00:00Z")}, 2, 0, 650, 0, NULL)`),
@@ -89,4 +123,17 @@ test("filters and sorting choose which zones make the 100, and all=true returns 
   const matches = async (filter: string) => (await call(`/zones/1000/nearby?radius=1&days=3&${filter}`)).body.matching_zones;
   assert.deepEqual([await matches("lost=swarm"), await matches("gained=swarm"), await matches("changed=swarm")], [149, 1, 150]);
   assert.deepEqual([await matches("lost=any"), await matches("lost=legion,swarm")], [149, 0]);
+});
+
+test("held looks back over the window while has looks at the zone now", async () => {
+  const at = seconds("2026-12-16T08:00:00Z");
+  await env.DB.batch([
+    // Swarm until Legion took it in the window; Legion throughout, with Faceless in it.
+    env.DB.prepare(`INSERT INTO zones VALUES (501, 'Taken', 1, 1, -30, -30, -30, 1, 70, 0, 0, NULL, ${at}), (502, 'Legion', 1, 1, -30, -30, -30, 1, 5, 0, 9, NULL, ${at})`),
+    env.DB.prepare(`INSERT INTO events VALUES (501, ${seconds("2026-12-01T08:00:00Z")}, 2, 0, 40, 0, NULL), (501, ${at}, 1, 70, 0, 0, NULL), (502, ${at}, 1, 5, 0, 9, NULL)`),
+  ]);
+  const ids = async (filter: string) =>
+    (await call(`/zones/501/nearby?radius=1&days=7&${filter}`)).body.zones.map((zone: any) => zone.zone_id);
+  assert.deepEqual(await ids("held=swarm&has=non_swarm"), [501]);
+  assert.deepEqual(await ids("held=legion&sort=non_legion"), [502, 501]);
 });

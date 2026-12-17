@@ -19,7 +19,7 @@ const startOf = (day: string): number => Date.parse(`${day}T00:00:00Z`) / 1000;
 /** The first second after the day: a snapshot is every event before this. */
 export const endOf = (day: string): number => startOf(day) + DAY_SECONDS;
 
-const addDays = (day: string, days: number): string =>
+export const addDays = (day: string, days: number): string =>
   new Date((startOf(day) + days * DAY_SECONDS) * 1000).toISOString().slice(0, 10);
 
 export const describeSnapshot = (row: SnapshotRow) => ({
@@ -37,9 +37,20 @@ export async function newestSnapshots(db: D1Database): Promise<{ latest: Snapsho
   return { latest, previous };
 }
 
-function parseDay(raw: unknown, name: string, latest: string): string {
+/** Every day a window covers: the day after `from` through `to`. */
+export function daysIn({ from, to }: Window): string[] {
+  const count = (startOf(to) - startOf(from)) / DAY_SECONDS;
+  return Array.from({ length: count }, (_, i) => addDays(from, i + 1));
+}
+
+export function parseDate(raw: unknown, name: string): string {
   const valid = typeof raw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw) && !Number.isNaN(startOf(raw)) && addDays(raw, 0) === raw;
   if (!valid) throw badRequest("invalid_date", `${name} must be a date as YYYY-MM-DD.`);
+  return raw;
+}
+
+function parseDay(value: unknown, name: string, latest: string): string {
+  const raw = parseDate(value, name);
   if (raw < RECORD_START || raw > latest) {
     throw badRequest("no_such_snapshot", `${name} must be from ${RECORD_START} to ${latest}, the newest complete day.`);
   }

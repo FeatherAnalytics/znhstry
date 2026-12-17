@@ -1,8 +1,10 @@
 import { requireKey } from "./auth.ts";
 import { calculate, refreshCubes } from "./calculator.ts";
-import { ApiError, json, jsonObject, positiveInteger } from "./http.ts";
+import { allowOnly, ApiError, flag, json, jsonObject, positiveInteger } from "./http.ts";
+import { leaderboard, LEADERBOARD_PARAMETERS, listBoards } from "./leaderboards.ts";
+import { playerProfile } from "./players.ts";
 import { describeSnapshot, newestSnapshots, RECORD_START, resolveWindow } from "./snapshots.ts";
-import { parseSearch, zonesNear } from "./nearby.ts";
+import { parseSearch, SEARCH_PARAMETERS, zonesNear } from "./nearby.ts";
 import { compareZones, findZone, parseZoneIds, zoneHistory } from "./zones.ts";
 
 export interface Env {
@@ -12,9 +14,9 @@ export interface Env {
 }
 
 interface Call {
-  request: Request;
   db: D1Database;
   params: URLSearchParams;
+  body: Record<string, unknown>;
   id: string | undefined;
 }
 
@@ -41,6 +43,7 @@ async function nearby(call: Call) {
 }
 
 async function history(call: Call) {
+  const daily = flag(call.params, "daily");
   const zone = await findZone(call.db, zoneIdOf(call));
   const { latest } = await newestSnapshots(call.db);
   const window = resolveWindow(Object.fromEntries(call.params), latest.day, 30);
@@ -48,12 +51,11 @@ async function history(call: Call) {
     zone_id: zone.zone_id,
     description: zone.description,
     ...window,
-    ...(await zoneHistory(call.db, zone.zone_id, window)),
+    ...(await zoneHistory(call.db, zone.zone_id, window, daily)),
   };
 }
 
-async function compare({ request, db }: Call) {
-  const body = await jsonObject(request);
+async function compare({ body, db }: Call) {
   const zoneIds = parseZoneIds(body.zone_ids);
   const { latest } = await newestSnapshots(db);
   const window = resolveWindow(body, latest.day, 1);
@@ -63,16 +65,26 @@ async function compare({ request, db }: Call) {
 interface Route {
   method: "GET" | "POST";
   path: RegExp;
+  /** Every query parameter or body field it reads; anything else is refused. */
+  accepts: readonly string[];
   handle: (call: Call) => unknown;
 }
 
 const ROUTES: Route[] = [
-  { method: "GET", path: /^\/v1\/snapshots$/, handle: snapshots },
-  { method: "GET", path: /^\/v1\/zones\/([^/]+)\/nearby$/, handle: nearby },
-  { method: "GET", path: /^\/v1\/zones\/([^/]+)\/history$/, handle: history },
-  { method: "POST", path: /^\/v1\/zones\/compare$/, handle: compare },
-  { method: "GET", path: /^\/v1\/calculator$/, handle: ({ params }) => calculate(params) },
-  { method: "GET", path: /^\/v1\/calculator\/cubes$/, handle: ({ params }) => refreshCubes(params) },
+  { method: "GET", path: /^\/v1\/snapshots$/, accepts: [], handle: snapshots },
+  { method: "GET", path: /^\/v1\/zones\/([^/]+)\/nearby$/, accepts: SEARCH_PARAMETERS, handle: nearby },
+  { method: "GET", path: /^\/v1\/zones\/([^/]+)\/history$/, accepts: ["from", "to", "days", "daily"], handle: history },
+  { method: "POST", path: /^\/v1\/zones\/compare$/, accepts: ["zone_ids", "from", "to", "days"], handle: compare },
+  { method: "GET", path: /^\/v1\/players\/([^/]+)$/, accepts: [], handle: ({ db, id }) => playerProfile(db, id!) },
+  { method: "GET", path: /^\/v1\/leaderboards$/, accepts: [], handle: ({ db }) => listBoards(db) },
+  {
+    method: "GET",
+    path: /^\/v1\/leaderboards\/([^/]+)$/,
+    accepts: LEADERBOARD_PARAMETERS,
+    handle: ({ db, id, params }) => leaderboard(db, id!, params),
+  },
+  { method: "GET", path: /^\/v1\/calculator$/, accepts: ["formation", "launches"], handle: ({ params }) => calculate(params) },
+  { method: "GET", path: /^\/v1\/calculator\/cubes$/, accepts: ["nanobot_refreshes", "energy_refreshes"], handle: ({ params }) => refreshCubes(params) },
 ];
 
 async function respond(request: Request, env: Env): Promise<Response> {
@@ -86,7 +98,9 @@ async function respond(request: Request, env: Env): Promise<Response> {
   if (!route) throw new ApiError(404, "not_found", `There is no ${url.pathname}.`);
   if (route.method !== request.method) throw new ApiError(405, "method_not_allowed", `Use ${route.method}.`);
   const id = route.path.exec(url.pathname)?.[1];
-  return json(await route.handle({ request, db: env.DB, params: url.searchParams, id }));
+  const body = request.method === "POST" ? await jsonObject(request) : {};
+  allowOnly([...url.searchParams.keys(), ...Object.keys(body)], route.accepts);
+  return json(await route.handle({ db: env.DB, params: url.searchParams, body, id }));
 }
 
 export default {

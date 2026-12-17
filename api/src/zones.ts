@@ -1,5 +1,5 @@
 import { ApiError, badRequest } from "./http.ts";
-import { endOf, isoTime, type Window } from "./snapshots.ts";
+import { daysIn, endOf, isoTime, type Window } from "./snapshots.ts";
 
 export const MAX_ZONE_IDS = 1_000;
 
@@ -55,26 +55,31 @@ const STATE_SQL = `
   LEFT JOIN events e ON e.zone_id = ids.value AND e.observed_at =
     (SELECT max(observed_at) FROM events WHERE zone_id = ids.value AND observed_at < ?2)`;
 
-/** How each zone's bots moved from ?1 until ?2: the net, and the steps up and down that make it. `zoneIds` is a query yielding `zone_id`.
+/** Every update from ?1 until ?2 as the change it made. `zoneIds` is a query yielding `zone_id`.
  * Reads from the last event before the window so its first change has something to be measured against. */
-export const activitySql = (zoneIds: string): string => `
-  SELECT zone_id, count(*) AS updates, count(DISTINCT observed_at / 86400) AS active_days,
-    sum(changed_hands) AS control_changes,
-    sum(swarm_change) AS swarm_net, sum(max(swarm_change, 0)) AS swarm_added, sum(max(-swarm_change, 0)) AS swarm_removed,
-    sum(faceless_change) AS faceless_net, sum(max(faceless_change, 0)) AS faceless_added, sum(max(-faceless_change, 0)) AS faceless_removed,
-    sum(legion_change) AS legion_net, sum(max(legion_change, 0)) AS legion_added, sum(max(-legion_change, 0)) AS legion_removed
-  FROM (
+export const changesSql = (zoneIds: string): string => `
+  SELECT * FROM (
     SELECT e.zone_id, e.observed_at,
       e.swarm - lag(e.swarm, 1, 0) OVER w AS swarm_change,
       e.faceless - lag(e.faceless, 1, 0) OVER w AS faceless_change,
       e.legion - lag(e.legion, 1, 0) OVER w AS legion_change,
-      e.control <> lag(e.control, 1, 0) OVER w AS changed_hands
+      e.control, lag(e.control, 1, 0) OVER w AS previous_control
     FROM (${zoneIds}) wanted
     CROSS JOIN events e ON e.zone_id = wanted.zone_id AND e.observed_at < ?2 AND e.observed_at >= coalesce(
       (SELECT max(observed_at) FROM events WHERE zone_id = wanted.zone_id AND observed_at < ?1), ?1)
     WINDOW w AS (PARTITION BY e.zone_id ORDER BY e.observed_at)
-  )
-  WHERE observed_at >= ?1 GROUP BY zone_id`;
+  ) WHERE observed_at >= ?1`;
+
+/** How each zone's bots moved in the window: the net, and the steps up and down that make it.
+ * `<faction>_held` counts updates the faction held the zone going into. `changes` is a table of `changesSql` rows. */
+export const activitySql = (changes: string): string => `
+  SELECT zone_id, count(*) AS updates, count(DISTINCT observed_at / 86400) AS active_days,
+    sum(control <> previous_control) AS control_changes,
+    ${CONTROL.map((holder, code) => `sum(previous_control = ${code}) AS ${holder}_held`).join(", ")},
+    sum(swarm_change) AS swarm_net, sum(max(swarm_change, 0)) AS swarm_added, sum(max(-swarm_change, 0)) AS swarm_removed,
+    sum(faceless_change) AS faceless_net, sum(max(faceless_change, 0)) AS faceless_added, sum(max(-faceless_change, 0)) AS faceless_removed,
+    sum(legion_change) AS legion_net, sum(max(legion_change, 0)) AS legion_added, sum(max(-legion_change, 0)) AS legion_removed
+  FROM ${changes} GROUP BY zone_id`;
 
 interface KnownStateRow extends StateRow {
   zone_id: number;
@@ -102,7 +107,7 @@ export async function compareZones(db: D1Database, zoneIds: number[], window: Wi
   const [before, after, activity] = await db.batch([
     db.prepare(STATE_SQL).bind(ids, from),
     db.prepare(STATE_SQL).bind(ids, to),
-    db.prepare(activitySql("SELECT value AS zone_id FROM json_each(?3)")).bind(from, to, ids),
+    db.prepare(activitySql(`(${changesSql("SELECT value AS zone_id FROM json_each(?3)")})`)).bind(from, to, ids),
   ]);
   const afterById = new Map((after.results as KnownStateRow[]).map((row) => [row.zone_id, row]));
   const activityById = new Map((activity.results as ActivityRow[]).map((row) => [row.zone_id, row]));
@@ -120,7 +125,19 @@ export async function compareZones(db: D1Database, zoneIds: number[], window: Wi
   };
 }
 
-export async function zoneHistory(db: D1Database, zoneId: number, window: Window) {
+/** One row per day, quiet days included, each holding the state that day ended in. */
+function dailyStates(start: StateRow, updates: StateRow[], window: Window) {
+  let state = start;
+  let next = 0;
+  return daysIn(window).map((date) => {
+    const first = next;
+    while (next < updates.length && updates[next].updated_at! < endOf(date)) state = updates[next++];
+    const { recorded, control, swarm, faceless, legion } = describeState(state);
+    return { date, recorded, control, swarm, faceless, legion, updates: next - first };
+  });
+}
+
+export async function zoneHistory(db: D1Database, zoneId: number, window: Window, daily: boolean) {
   const [from, to] = [endOf(window.from), endOf(window.to)];
   const [start, updates] = await db.batch<KnownStateRow>([
     db.prepare(STATE_SQL).bind(JSON.stringify([zoneId]), from),
@@ -128,5 +145,10 @@ export async function zoneHistory(db: D1Database, zoneId: number, window: Window
       .prepare("SELECT *, observed_at AS updated_at FROM events WHERE zone_id = ? AND observed_at >= ? AND observed_at < ? ORDER BY observed_at")
       .bind(zoneId, from, to),
   ]);
-  return { start: describeState(start.results[0]!), updates: updates.results.map(describeState) };
+  return {
+    start: describeState(start.results[0]),
+    ...(daily
+      ? { daily: dailyStates(start.results[0], updates.results, window) }
+      : { updates: updates.results.map(describeState) }),
+  };
 }

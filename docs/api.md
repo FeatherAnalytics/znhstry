@@ -1,6 +1,6 @@
 # The API
 
-Read-only JSON over HTTPS for zone standings and changes, plus the Calculator. A Cloudflare Worker
+Read-only JSON over HTTPS for zone standings and changes, player profiles, the leaderboards and the Calculator. A Cloudflare Worker
 (`api/`) reading a D1 database, meant for `api.znhstry.com`. **Off until the repository variable `API_ENABLED` is `true`**; see [Going live](#going-live).
 
 ## Run it locally
@@ -24,6 +24,7 @@ curl -H 'Authorization: Bearer local-dev-key' localhost:8787/v1/snapshots
 - **Every request sends the key** as `Authorization: Bearer <key>`. The limit is 120 requests a minute.
 - **A snapshot is the state at the end of one UTC day, and its ID is that date.** `2026-12-16` is every update before `2026-12-17T00:00:00Z`.
 - **A window runs from the end of `from` to the end of `to`.** Give `from` (`YYYY-MM-DD`) or `days`, not both; `to` defaults to the newest snapshot. `days: 7` is the newest snapshot against the one seven days earlier.
+- **A misspelled parameter is an error**, never ignored.
 - Times are UTC. Errors are `{"error": {"code", "message"}}` with a 4xx or 5xx status.
 
 ### No record is not zero
@@ -45,22 +46,27 @@ curl -H 'Authorization: Bearer local-dev-key' localhost:8787/v1/snapshots
 
 ### `GET /v1/zones/{id}/nearby`
 
-Zones within a radius of a zone, the center included, filtered and sorted. **Returns the first 100 in sort order**; `matching_zones` is how many there are in all.
+Zones within a radius of a zone, the center included, filtered and sorted. **Returns the first 100 in sort order**; `matching_zones` is how many there are in all and `totals` is the bots in all of them.
 
 | Parameter | Values |
 |---|---|
 | `radius` | Required. Up to 2,000 km or 1,242 miles |
 | `unit` | `km` (default) or `mi` |
 | `control` | `legion`, `swarm`, `faceless` or `none`. QONQR's holder, which a zone keeps after its last bot is gone |
-| `days` | Adds each zone's `activity` over the last N days. Required by the next two rows and by the activity sorts |
+| `has` | Zones with these bots in them now: `bots` (any), a faction, or everyone else's as `non_legion`, `non_swarm`, `non_faceless` |
+| `days` | Adds each zone's `activity` over the last N days. Required by `held`, `lost`, `gained`, `changed`, `daily` and the activity sorts |
+| `held` | A faction that controlled the zone at any point in the window, whoever has it now |
 | `lost`, `gained` | Net over the window. One faction, a comma-separated list (`legion,swarm`: each of them), `any` (at least one faction) or `total` (all bots together) |
 | `changed` | Same values, for any movement, including bots that came and went |
-| `sort` | `distance` (default), `bots`, `legion`, `swarm`, `faceless`, `last_update`; with `days`: `changed`, `gained`, `lost`, or one faction as `swarm_lost`, `legion_gained` and so on |
+| `sort` | `distance` (default), `last_update`, or any `has` value for the most of those bots; with `days`: `changed`, `gained`, `lost`, or one faction as `swarm_lost`, `legion_gained` and so on |
 | `order` | `asc` or `desc`. Distance defaults to nearest first, everything else to largest or newest first |
 | `limit` | How many zones to return, 100 by default. Not with `all` |
 | `all` | `true` returns every match, up to 50,000. Beyond that it is an error, never a cut-off list |
+| `daily` | `true` adds `daily`, one row per day of the window with the bots per faction in all matching zones together, for a chart |
 
 Different filters combine: a zone must match all of them.
+
+**`daily` follows one fixed set of zones**, the ones matching now, back through the window. It counts every match, not only the zones returned, so `limit=1` gets a chart without the list. Long windows over wide areas are slow: 1,000 miles takes about a second for a year and 7 for the whole record, locally.
 
 ```
 # every zone within 25 miles
@@ -73,6 +79,10 @@ Different filters combine: a zone must match all of them.
 /v1/zones/1536350/nearby?radius=1000&unit=mi&control=swarm&days=3&lost=swarm&sort=swarm_lost
 # of those, the one holding the most Legion bots
 /v1/zones/1536350/nearby?radius=1000&unit=mi&control=swarm&days=3&lost=swarm&sort=legion&limit=1
+# zones Swarm held at any point in the last 7 days that now hold other factions' bots, most first
+/v1/zones/1536350/nearby?radius=1000&unit=mi&days=7&held=swarm&has=non_swarm&sort=non_swarm
+# bots per faction within 25 miles, day by day for 30 days
+/v1/zones/1536350/nearby?radius=25&unit=mi&days=30&daily=true&limit=1
 ```
 
 ```json
@@ -91,7 +101,43 @@ Each zone carries `before`, `after` and `activity`: `updates`, `active_days`, `c
 
 ### `GET /v1/zones/{id}/history?days=30`
 
-`start`, the state when the window opens, then every update in it, oldest first. 30 days by default.
+`start`, the state when the window opens, then every update in it, oldest first. 30 days by default, or any `from` and `to`.
+
+**For a chart, add `daily=true`.** It replaces `updates` with one row per day, each holding the counts that day ended with. A day with no updates repeats the day before and has `updates: 0`, so there are no gaps to fill.
+
+```json
+{"zone_id": 9420, "from": "2026-12-09", "to": "2026-12-16", "start": {"...": "..."}, "daily": [
+  {"date": "2026-12-10", "recorded": true, "control": "swarm", "swarm": 756948740, "faceless": 0, "legion": 0, "updates": 1}]}
+```
+
+### `GET /v1/players/{name}`
+
+One player by exact name, in any case: faction, level, status, rank, start date, all 45 medals as true or false, and `leaderboards`, their standing on the newest reading of each board they are on.
+
+- **Profiles are re-read about every 28 days**, sooner for some ([data.md](data.md)). `last_checked_at` says when.
+- `found: false` means QONQR showed no profile at the last check. The fields then hold the last one seen, or null if there never was one.
+- `start_date` is null until a profile's next refresh if it was last read before we collected that date.
+
+### `GET /v1/leaderboards`
+
+The seven boards, what each measures and its first and newest reading: `world`, `bot_kills`, `captures`, `zone_leads`, `harvest`, `recruit`, `ordnance`.
+
+### `GET /v1/leaderboards/{board}`
+
+The first 100 players by rank, with `matching_players` for how many there are in all. `world` lists 50 players and the others about 500.
+
+| Parameter | Values |
+|---|---|
+| `date` | The reading on that date, or the newest one before it. Default the newest. Readings start 2026-12-05 |
+| `days` | Compares with the reading N days earlier: adds `previous_rank`, `previous_value`, `value_change` and `rank_change` (positive is up). Null for a player who was not on the board then |
+| `faction` | `legion`, `swarm` or `faceless`. Ranks stay those of the whole board |
+| `sort`, `order` | `rank` (default), or with `days`, `value_change` or `rank_change`, largest first |
+| `limit`, `all` | As for zones |
+
+```
+# who killed the most bots in the last 7 days, among the board's 500
+/v1/leaderboards/bot_kills?days=7&sort=value_change&limit=10
+```
 
 ### `GET /v1/calculator?formation=Bot%20Booster&launches=100`
 
@@ -110,18 +156,18 @@ Cubes for refreshes you have already counted; either or both. One Cube makes one
 ## How it is put together
 
 - `pipeline/src/znhstry/api_db.py` reads `data/raw` directly, so it needs no warehouse build. It drops the newest, unfinished day.
-- `api/schema.sql` is the database: current zones, every event, and one `snapshots` row per complete day, written last. It is always rebuildable from `data/raw`, so it is never the only copy.
+- `api/schema.sql` is the database: current zones, every event, one `snapshots` row per complete day, players, and every leaderboard reading. It is always rebuildable from `data/raw`, so it is never the only copy.
 - It loads the whole record, not a recent slice: most zones have not changed in months, and their state is their last event however old.
 
 ## How it stays current
 
 | Workflow | When | What |
 |---|---|---|
-| `nightly.yml`, job `api` | After the nightly's main job, even one that failed | `api-sync` sends the days D1 lacks |
+| `nightly.yml`, job `api` | After the nightly's main job, even one that failed | `api-sync` sends the days, profiles and leaderboard readings D1 lacks |
 | `deploy-api.yml` | A merge touching `api/` or `web/lib/depot.ts` | Deploys the Worker's code and key |
 | `rebuild-api.yml` | By hand | Drops and reloads the whole database |
 
-- **`api-sync` compares update counts per day** and sends any day that differs, so a missed night heals itself and a second run sends nothing. Each day goes as one batch, its `snapshots` row last. It then checks D1's zone and event totals against the record and fails red if they disagree.
+- **`api-sync` compares update counts per day** and sends any day that differs, so a missed night heals itself and a second run sends nothing. Each day goes as one batch, its `snapshots` row last. It then checks D1's row counts against the record and fails red if they disagree.
 - **It uses D1's query endpoint, not a file import**, because an import takes the database offline while it runs. The rebuild does import, so the API is down until it finishes.
 - **When a sync fails the API keeps serving its last complete day.** A day's values corrected upstream without changing its update count are not noticed; rebuild for that.
 

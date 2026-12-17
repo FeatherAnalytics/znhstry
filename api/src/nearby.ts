@@ -1,6 +1,6 @@
-import { badRequest, positiveInteger } from "./http.ts";
-import { endOf, type Window } from "./snapshots.ts";
-import { activitySql, CONTROL, describeActivity, describeState, type ActivityRow, type ZoneRow } from "./zones.ts";
+import { badRequest, flag, oneOf, positiveInteger } from "./http.ts";
+import { daysIn, endOf, type Window } from "./snapshots.ts";
+import { activitySql, changesSql, CONTROL, describeActivity, describeState, type ActivityRow, type ZoneRow } from "./zones.ts";
 
 const DEFAULT_LIMIT = 100;
 /** The most `all=true` returns. Past this a response outgrows what a Worker can hold in memory. */
@@ -14,12 +14,15 @@ const BBOX_MARGIN = 1.05;
 const FACTIONS = ["legion", "swarm", "faceless"] as const;
 const totalOf = (suffix: string): string => `(${FACTIONS.map((faction) => faction + suffix).join(" + ")})`;
 
+/** Bots in the zone now: everyone's, one faction's, or everyone's but one faction's. */
+const PRESENT: Record<string, string> = {
+  bots: totalOf(""),
+  ...Object.fromEntries(FACTIONS.flatMap((f) => [[f, f], [`non_${f}`, `(${totalOf("")} - ${f})`]])),
+};
+
 const STATE_SORTS: Record<string, string> = {
   distance: "km",
-  bots: totalOf(""),
-  legion: "legion",
-  swarm: "swarm",
-  faceless: "faceless",
+  ...PRESENT,
   last_update: "updated_at",
 };
 
@@ -29,6 +32,8 @@ const ACTIVITY_SORTS: Record<string, string> = {
   changed: `${totalOf("_added")} + ${totalOf("_removed")}`,
   ...Object.fromEntries(FACTIONS.flatMap((f) => [[`${f}_gained`, `${f}_net`], [`${f}_lost`, `-${f}_net`]])),
 };
+
+const SORTS = { ...STATE_SORTS, ...ACTIVITY_SORTS };
 
 type Unit = "km" | "mi";
 
@@ -40,14 +45,9 @@ interface Search {
   /** SQL conditions and ordering, built only from the fixed names above. */
   conditions: string[];
   orderBy: string;
-  all: boolean;
   limit: number;
-}
-
-function oneOf<T extends string>(raw: string, name: string, allowed: readonly T[]): T {
-  const match = allowed.find((value) => value === raw);
-  if (match === undefined) throw badRequest("invalid_parameter", `${name} must be one of: ${allowed.join(", ")}.`);
-  return match;
+  all: boolean;
+  daily: boolean;
 }
 
 function parseRadius(params: URLSearchParams): Pick<Search, "radius" | "unit" | "km"> {
@@ -75,28 +75,38 @@ function movementConditions(params: URLSearchParams): string[] {
   });
 }
 
-const PARAMETERS = new Set(["radius", "unit", "control", "days", "changed", "gained", "lost", "sort", "order", "limit", "all"]);
+export const SEARCH_PARAMETERS = ["radius", "unit", "control", "has", "held", "days", "daily", "changed", "gained", "lost", "sort", "order", "limit", "all"];
+
+/** Held at any moment of the window: has it now, or had it going into some update in the window. */
+function heldCondition(raw: string): string {
+  const faction = oneOf(raw, "held", FACTIONS);
+  return `(control = ${CONTROL.indexOf(faction)} OR ${faction}_held > 0)`;
+}
 
 export function parseSearch(params: URLSearchParams): Search {
-  // A misspelled filter would otherwise return unfiltered zones that look like an answer.
-  const unknown = [...params.keys()].find((name) => !PARAMETERS.has(name));
-  if (unknown) throw badRequest("invalid_parameter", `There is no ${unknown} parameter. Use: ${[...PARAMETERS].join(", ")}.`);
-
   const days = params.has("days") ? positiveInteger(params.get("days"), "days", 36_500) : null;
-  const movement = movementConditions(params);
-  const sort = oneOf(params.get("sort") ?? "distance", "sort", Object.keys({ ...STATE_SORTS, ...ACTIVITY_SORTS }));
-  if (days === null && (movement.length > 0 || sort in ACTIVITY_SORTS)) {
-    throw badRequest("invalid_parameter", "Add days: gains, losses and changes need a window to be counted over.");
+  const held = params.get("held");
+  const overWindow = [...movementConditions(params), ...(held === null ? [] : [heldCondition(held)])];
+  const daily = flag(params, "daily");
+  const sort = oneOf(params.get("sort") ?? "distance", "sort", Object.keys(SORTS));
+  if (days === null && (overWindow.length > 0 || daily || sort in ACTIVITY_SORTS)) {
+    throw badRequest("invalid_parameter", "Add days: held, daily, and gains, losses and changes need a window to look over.");
   }
   const order = oneOf(params.get("order") ?? (sort === "distance" ? "asc" : "desc"), "order", ["asc", "desc"]);
   const control = params.get("control");
-  const all = oneOf(params.get("all") ?? "false", "all", ["true", "false"]) === "true";
+  const has = params.get("has");
+  const all = flag(params, "all");
   if (all && params.has("limit")) throw badRequest("invalid_parameter", "Send limit or all, not both.");
   return {
     ...parseRadius(params),
     days,
-    conditions: [...movement, ...(control === null ? [] : [`control = ${CONTROL.indexOf(oneOf(control, "control", CONTROL))}`])],
-    orderBy: `${{ ...STATE_SORTS, ...ACTIVITY_SORTS }[sort]} ${order} NULLS LAST, km, zone_id`,
+    daily,
+    conditions: [
+      ...overWindow,
+      ...(has === null ? [] : [`${PRESENT[oneOf(has, "has", Object.keys(PRESENT))]} > 0`]),
+      ...(control === null ? [] : [`control = ${CONTROL.indexOf(oneOf(control, "control", CONTROL))}`]),
+    ],
+    orderBy: `${SORTS[sort]} ${order} NULLS LAST, km, zone_id`,
     all,
     limit: all ? MAX_ALL : positiveInteger(params.get("limit") ?? DEFAULT_LIMIT, "limit", MAX_ALL),
   };
@@ -127,7 +137,7 @@ const DISTANCE_KM = `2 * ${EARTH_RADIUS_KM} * asin(min(1, sqrt(
   cos(radians(?5)) * cos(radians(z.latitude)) * pow(sin(radians(z.longitude - ?6) / 2), 2))))`;
 
 // CROSS JOIN fixes the join order, so each band and range is one seek into zones_by_place.
-const searchSql = ({ days, conditions, orderBy }: Search): string => `
+const matchedCte = ({ days, conditions }: Search): string => `
   WITH near AS MATERIALIZED (
     SELECT * FROM (
       SELECT z.*, ${DISTANCE_KM} AS km
@@ -137,36 +147,72 @@ const searchSql = ({ days, conditions, orderBy }: Search): string => `
         AND z.longitude BETWEEN lon.value ->> 0 AND lon.value ->> 1
     ) WHERE km <= ?7
   )
-  ${days === null ? "" : `, activity AS (${activitySql("SELECT zone_id FROM near WHERE updated_at >= ?1")})`}
-  SELECT *, count(*) OVER () AS matching
-  FROM near ${days === null ? "" : "LEFT JOIN activity USING (zone_id)"}
-  WHERE TRUE ${conditions.map((condition) => `AND ${condition}`).join(" ")}
-  ORDER BY ${orderBy} LIMIT ?8`;
+  ${days === null ? "" : `
+  , changes AS MATERIALIZED (${changesSql("SELECT zone_id FROM near WHERE updated_at >= ?1")})
+  , activity AS (${activitySql("changes")})`}
+  , matched AS MATERIALIZED (
+    SELECT * FROM near ${days === null ? "" : "LEFT JOIN activity USING (zone_id)"}
+    WHERE TRUE ${conditions.map((condition) => `AND ${condition}`).join(" ")}
+  )`;
 
-type FoundRow = ZoneRow & ActivityRow & { km: number; matching: number };
+const TOTALS = FACTIONS.map((faction) => `sum(${faction}) AS total_${faction}`).join(", ");
+
+const listSql = (search: Search): string => `${matchedCte(search)}
+  SELECT * FROM matched CROSS JOIN (SELECT count(*) AS matching, ${TOTALS} FROM matched)
+  ORDER BY ${search.orderBy} LIMIT ?8`;
+
+// D1 binds every number as a float, so without the cast the division keeps its fraction.
+const dailyChangeSql = (search: Search): string => `${matchedCte(search)}
+  SELECT (observed_at - CAST(?1 AS INTEGER)) / 86400 AS day, count(*) AS updates, sum(swarm_change) AS swarm,
+    sum(faceless_change) AS faceless, sum(legion_change) AS legion
+  FROM changes WHERE zone_id IN (SELECT zone_id FROM matched) GROUP BY day`;
+
+type Counts = Record<(typeof FACTIONS)[number], number>;
+type DailyChange = Counts & { day: number; updates: number };
+type FoundRow = ZoneRow & ActivityRow & Record<`total_${keyof Counts}`, number> & { km: number; matching: number };
+
+/** Each day's closing totals. Today's less every change is where the window opened, so only zones that moved need reading. */
+function dailyTotals(now: Counts, changes: DailyChange[], window: Window) {
+  const running = { ...now };
+  for (const change of changes) for (const faction of FACTIONS) running[faction] -= change[faction];
+  const byDay = new Map(changes.map((change) => [change.day, change]));
+  return daysIn(window).map((date, day) => {
+    const change = byDay.get(day);
+    for (const faction of FACTIONS) running[faction] += change?.[faction] ?? 0;
+    return { date, ...running, updates: change?.updates ?? 0 };
+  });
+}
 
 export async function zonesNear(db: D1Database, center: ZoneRow, search: Search, window: Window | null) {
   const angle = (search.km * BBOX_MARGIN) / EARTH_RADIUS_KM;
-  const { results } = await db
-    .prepare(searchSql(search))
-    .bind(
-      window ? endOf(window.from) : 0,
-      window ? endOf(window.to) : 0,
-      JSON.stringify(latitudeBands(center, angle)),
-      JSON.stringify(longitudeRanges(center, angle)),
-      center.latitude,
-      center.longitude,
-      search.km,
-      search.limit,
-    )
-    .all<FoundRow>();
+  const where = [
+    window ? endOf(window.from) : 0,
+    window ? endOf(window.to) : 0,
+    JSON.stringify(latitudeBands(center, angle)),
+    JSON.stringify(longitudeRanges(center, angle)),
+    center.latitude,
+    center.longitude,
+    search.km,
+  ];
+  const [list, changes] = await db.batch([
+    db.prepare(listSql(search)).bind(...where, search.limit),
+    ...(search.daily ? [db.prepare(dailyChangeSql(search)).bind(...where)] : []),
+  ]);
+  const results = list.results as FoundRow[];
   const matching = results[0]?.matching ?? 0;
   if (search.all && matching > MAX_ALL) {
     throw badRequest("too_many_zones", `${matching} zones match and all=true returns at most ${MAX_ALL}. Use a smaller radius or add a filter.`);
   }
+  const totals: Counts = {
+    swarm: results[0]?.total_swarm ?? 0,
+    faceless: results[0]?.total_faceless ?? 0,
+    legion: results[0]?.total_legion ?? 0,
+  };
   return {
     matching_zones: matching,
     returned_zones: results.length,
+    totals,
+    ...(search.daily && window && { daily: dailyTotals(totals, changes.results as DailyChange[], window) }),
     zones: results.map((zone) => ({
       zone_id: zone.zone_id,
       description: zone.description,

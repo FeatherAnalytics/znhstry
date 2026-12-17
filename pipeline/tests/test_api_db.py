@@ -1,12 +1,12 @@
 """The API database: what a rebuild holds, and that a nightly top-up lands in the same place."""
 
 import sqlite3
-from datetime import datetime
+from datetime import date, datetime
 
 import polars as pl
 import pytest
 
-from znhstry import api_db, api_sync, schema
+from znhstry import api_db, api_sync, leaderboards, profiles, schema
 
 LAST_SECOND = datetime(2026, 12, 16, 23, 59, 59)
 
@@ -31,6 +31,22 @@ def write_raw(raw, events):
     )
 
 
+def write_players(raw, fetches, standings):
+    """`fetches` is (name, when, found, level) and `standings` is (day, name, rank, value)."""
+    (raw / "players").mkdir(exist_ok=True)
+    (raw / "leaderboards").mkdir(exist_ok=True)
+    rows = [
+        {"player_name": name, "scraped_at": at, "found": found, "level": level, "spy": found}
+        for name, at, found, level in fetches
+    ]
+    pl.DataFrame(rows, schema=profiles.SCHEMA).write_parquet(raw / "players" / "profiles.parquet")
+    pl.DataFrame(
+        [("world", day, rank, name, "Swarm", value) for day, name, rank, value in standings],
+        schema=leaderboards.ENTRIES_SCHEMA,
+        orient="row",
+    ).write_parquet(raw / "leaderboards" / "entries.parquet")
+
+
 def rebuild(raw, out):
     db = sqlite3.connect(":memory:")
     db.row_factory = sqlite3.Row
@@ -43,6 +59,8 @@ def rebuild(raw, out):
 def contents(db):
     return {
         "zones": db.execute("select * from zones order by zone_id").fetchall(),
+        "players": db.execute("select * from players").fetchall(),
+        "leaderboards": db.execute("select * from leaderboards").fetchall(),
         "events": db.execute("select * from events order by zone_id, observed_at").fetchall(),
         "snapshots": db.execute(
             "select day, zone_updates, last_update_at from snapshots"
@@ -60,6 +78,7 @@ def runner(db):
 
 def test_the_sliver_after_midnight_is_left_out(tmp_path):
     sliver = datetime(2026, 12, 17, 0, 0, 5)
+    write_players(tmp_path, [], [])
     write_raw(tmp_path, [(7, LAST_SECOND, 2, 0, 300), (7, sliver, 1, 900, 0)])
     held = contents(rebuild(tmp_path, tmp_path / "out"))
     assert [row["day"] for row in held["snapshots"]] == ["2026-12-16"]
@@ -74,6 +93,9 @@ def test_topping_up_matches_a_rebuild(tmp_path):
         (8, datetime(2026, 12, 17, 0, 0, 5), 1, 50, 0),
     ]
     write_raw(tmp_path, before)
+    checked = [("Ada", datetime(2026, 12, 1), True, 99), ("Bo", datetime(2026, 12, 2), True, 5)]
+    first_board = [(date(2026, 12, 16), "Ada", 1, 900)]
+    write_players(tmp_path, checked, first_board)
     live = rebuild(tmp_path, tmp_path / "out")
 
     missed_night = [
@@ -82,7 +104,17 @@ def test_topping_up_matches_a_rebuild(tmp_path):
         (7, datetime(2026, 12, 19, 0, 0, 3), 1, 5, 0),
     ]
     write_raw(tmp_path, before + missed_night)
+    # Ada levels up, Bo's page is gone but the last profile stands, and Cy is new.
+    later = [
+        ("ADA", datetime(2026, 12, 18), True, 100),
+        ("Bo", datetime(2026, 12, 18), False, None),
+        ("Cy", datetime(2026, 12, 18), False, None),
+    ]
+    second_board = [(date(2026, 12, 18), "Bo", 1, 950), (date(2026, 12, 18), "Ada", 2, 900)]
+    write_players(tmp_path, checked + later, first_board + second_board)
     assert api_sync.sync_api_db(tmp_path, runner(live)) == ["2026-12-17", "2026-12-18"]
+    levels = live.execute("select player_key, level, found from players order by 1").fetchall()
+    assert [tuple(row) for row in levels] == [("ada", 100, 1), ("bo", 5, 0), ("cy", None, 0)]
     assert contents(live) == contents(rebuild(tmp_path, tmp_path / "out"))
     assert api_sync.sync_api_db(tmp_path, runner(live)) == []
 

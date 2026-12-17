@@ -27,6 +27,9 @@ ATTEMPTS = 4
 # Past a ring's worth of days something is wrong that a top-up should not paper over.
 MAX_DAYS = 31
 
+# Keeps one request near a megabyte when every player is new.
+STATEMENTS_PER_REQUEST = 10
+
 # Runs the statements in order as one batch and returns the last one's rows.
 Run = Callable[[list[str]], list[dict]]
 
@@ -57,6 +60,8 @@ def sync_api_db(raw: Path = config.RAW, run: Run | None = None) -> list[str]:
         run(_day_statements(con, day))
         log.info("api: sent %s", day)
 
+    _send_players(con, run)
+    _send_leaderboards(con, run)
     _check_totals(con, run)
     log.info("api: %d day(s) sent, database is through %s", len(days), newest)
     return days
@@ -74,8 +79,28 @@ def _day_statements(con: duckdb.DuckDBPyConnection, day: str) -> list[str]:
     ]
 
 
+def _send_players(con: duckdb.DuckDBPyConnection, run: Run) -> None:
+    """Everyone checked since the last send. One job writes profiles, so checks only move on."""
+    (newest,) = run(["SELECT coalesce(max(last_checked_at), 0) AS at FROM players"])
+    query = f"from players where last_checked_at > {newest['at']}"
+    statements = list(api_db.insert_statements(con, "players", query))
+    for start in range(0, len(statements), STATEMENTS_PER_REQUEST):
+        run(statements[start : start + STATEMENTS_PER_REQUEST])
+
+
+def _send_leaderboards(con: duckdb.DuckDBPyConnection, run: Run) -> None:
+    """Every reading of a board D1 does not hold whole."""
+    by_reading = "SELECT board, day, count(*) AS n FROM leaderboards GROUP BY board, day"
+    held = {(row["board"], row["day"]): row["n"] for row in run([by_reading])}
+    for board, day, count in con.execute(by_reading + " ORDER BY day, board").fetchall():
+        if held.get((board, day)) != count:
+            query = f"from leaderboards where board = '{board}' and day = '{day}'"
+            run(list(api_db.insert_statements(con, "leaderboards", query)))
+
+
 def _check_totals(con: duckdb.DuckDBPyConnection, run: Run) -> None:
-    for table, source in (("zones", "raw_zones"), ("events", "events")):
+    for table in ("zones", "events", "players", "leaderboards"):
+        source = "raw_zones" if table == "zones" else table
         (here,) = con.execute(f"select count(*) from {source}").fetchone()
         (there,) = run([f"SELECT count(*) AS n FROM {table}"])
         if there["n"] != here:

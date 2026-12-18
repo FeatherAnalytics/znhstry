@@ -8,6 +8,8 @@ import os
 import sys
 
 from . import (
+    api_db,
+    api_sync,
     atlantis,
     attribute,
     boundaries,
@@ -88,7 +90,7 @@ def _parser() -> argparse.ArgumentParser:
         choices=sorted(config.LIVE_MARTS),
         help=(
             "Marts and upload --marts: only that set of between-nightlies marts. Export and "
-            "upload without --marts: atlantis or players, that tree alone."
+            "upload without --marts: atlantis or players, that tree alone. Api-sync: atlantis."
         ),
     )
     return parser
@@ -124,6 +126,15 @@ def _run_export(args: argparse.Namespace) -> None:
         export.export_all(args.scope)
 
 
+def _run_api_sync(args: argparse.Namespace) -> None:
+    if args.only == "atlantis":
+        api_sync.sync_atlantis()
+    elif args.only:
+        raise SystemExit(f"api-sync has no --only {args.only}; it sends atlantis or everything")
+    else:
+        api_sync.sync_api_db()
+
+
 def _run_wayback() -> None:
     missing = wayback.ingest_wayback()
     _emit(missing=missing)
@@ -156,6 +167,8 @@ _DISPATCH = {
     "archive": lambda a: upload.archive_raw(prefix=a.prefix),
     "restore": lambda a: upload.restore_raw(prefix=a.prefix),
     "boundaries": lambda _: boundaries.export_boundaries(),
+    "api-db": lambda _: api_db.export_api_db(),
+    "api-sync": _run_api_sync,
     "marts": lambda a: (
         marts.export_live_marts(a.only) if a.only else marts.export_marts()
     ),

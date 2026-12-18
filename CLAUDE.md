@@ -20,6 +20,7 @@ game — with two exceptions: the Internet Archive's cached copies of QONQR's ow
 - **Web**: Next.js static export + deck.gl, in `web/`.
 - **Hosting**: the site at `znhstry.com` as Cloudflare Workers static assets (`wrangler.jsonc`),
   the data in Cloudflare R2 at `data.znhstry.com`. Two deployments.
+- **API**: a Worker over D1, in `api/`, meant for `api.znhstry.com`. Off until the repository variable `API_ENABLED` is `true`. Open to anyone, no key. See [docs/api.md](docs/api.md); callers read the site's `/api/` page, whose text is `web/lib/apiDocs.ts`.
 
 ## Commands
 
@@ -54,6 +55,9 @@ uv run python -m znhstry leaderboards     # the seven top-level leaderboards' va
 uv run python -m znhstry wayback          # ingest archived Atlantis snapshots from the Internet Archive
 uv run python -m znhstry ingest --slots 7 # force specific ring slots (day of month)
 uv run python -m znhstry boundaries       # rebuild the admin outlines
+uv run python -m znhstry api-db           # data/raw -> dist/api/*.sql, the API's whole database
+uv run python -m znhstry api-sync         # send the live API database the days it lacks; the nightly's `api` job
+uv run python -m znhstry api-sync --only atlantis  # send it new tournament readings; every five minutes in atlantis.yml
 uv run python -m znhstry export --only atlantis  # rebuild only atlantis/; patches meta.json when one is on disk
 uv run python -m znhstry export --only players   # rebuild only players/; `upload --only players` pushes it alone, as the player-refresh job does
 
@@ -102,6 +106,9 @@ See [docs/data.md](docs/data.md) for data sources, battle reports, Atlantis tour
   Voivodeship") is upstream's, not ours.
   `tests/assert_region_membership_matches_the_game.sql` fails if a zone with a `region_id`
   ever loses its label.
+- **A day with few updates is a whole day. Never call it partial, incomplete or missing.** The
+  data we have is the data that exists. Do not infer loss from a low count, flag it, filter it
+  out or estimate around it. The only unfinished day is the newest one, until events after it arrive.
 - **Do not hardcode a max ZoneId.** New zones appear above the previous maximum. Ingest
   discovers them because they arrive in the daily CSVs like any other change.
 - **Every input to a deck.gl binary attribute belongs in its `updateTriggers`.** `ZoneMap`

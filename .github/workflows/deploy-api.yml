@@ -1,0 +1,60 @@
+name: Deploy the API
+
+# The Worker behind api.znhstry.com. Only its code: the data is the nightly's `api` job and
+# rebuild-api.yml. It finds its database by name, so run that rebuild once before this.
+#
+# Nothing here runs until the repository variable API_ENABLED is `true`.
+#
+# The token needs what deploy.yml's does plus Account -> D1 -> Edit.
+
+on:
+  push:
+    branches: [main]
+    # The Calculator endpoint imports the site's own arithmetic.
+    paths: ["api/**", "web/lib/depot.ts", ".github/workflows/deploy-api.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-api
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: vars.API_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+
+      - name: Type check and test
+        working-directory: api
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+
+      - name: Deploy
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: api
+          command: deploy
+          wranglerVersion: "4"
+
+      # A new custom domain takes a minute or two to get its certificate.
+      # `shell: bash` adds pipefail; without it a failed curl leaves jq to succeed on nothing.
+      - name: Check it answers
+        shell: bash
+        run: |
+          curl -sf --retry 20 --retry-delay 15 --retry-all-errors https://api.znhstry.com/v1/snapshots \
+            | jq -er '.latest.id // error("no snapshot") | "serving through \(.)"' >> "$GITHUB_STEP_SUMMARY"

@@ -252,3 +252,34 @@ jobs:
         run: |
           echo "::error::leaderboard collection failed - see the Collect leaderboards step"
           exit 1
+
+  # The API's database, after the raw layer it is built from has been archived. Its own job
+  # so that neither can stop the other: the map publishes when D1 is down, and this still
+  # sends the day's zones when a leaderboard page has failed the job above. It compares what
+  # D1 holds with the record, so a missed night heals on the next run and a doubled run
+  # sends nothing. A failure leaves the API serving its last complete day and the run red.
+  api:
+    needs: update
+    if: ${{ !cancelled() && vars.API_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: api-database
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          enable-cache: true
+
+      - name: Restore extracted data
+        working-directory: pipeline
+        run: uv run python -m znhstry restore
+
+      - name: Update the API database
+        working-directory: pipeline
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_D1_TOKEN: ${{ secrets.CLOUDFLARE_D1_TOKEN }}
+        run: uv run python -m znhstry api-sync

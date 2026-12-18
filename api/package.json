@@ -1,0 +1,20 @@
+{
+  "name": "znhstry-api",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "load": "for f in ../dist/api/*.sql; do wrangler d1 execute znhstry-api --local --yes --file \"$f\" || exit 1; done",
+    "load:remote": "for f in ../dist/api/*.sql; do wrangler d1 execute znhstry-api --remote --yes --file \"$f\" || exit 1; done",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261216.1",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.175.0"
+  }
+}

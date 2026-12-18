@@ -39,6 +39,25 @@ jobs:
         env:
           NEXT_PUBLIC_DATA_ORIGIN: ${{ vars.DATA_ORIGIN }}
 
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+
+      - name: Type check and test
+        working-directory: api
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+
   pipeline:
     runs-on: ubuntu-latest
     timeout-minutes: 25

@@ -26,6 +26,8 @@ ATTEMPTS = 4
 
 # Keeps one request near a megabyte when every player is new.
 STATEMENTS_PER_REQUEST = 10
+# About 600 KB. A request is one transaction, so a reading sent whole is never served short.
+READINGS_PER_REQUEST = 500
 
 # Runs the statements in order as one batch and returns the last one's rows.
 Run = Callable[[list[str]], list[dict]]
@@ -50,16 +52,21 @@ def sync_api_db(raw: Path = config.RAW, run: Run | None = None) -> list[str]:
     if len(days) > config.RING_SLOTS:
         raise SystemExit(f"{len(days)} days differ - run the 'Rebuild the API database' workflow")
 
+    through = max(held)
     (top,) = run(["SELECT max(zone_id) AS id FROM zones"])
-    _send(con, run, "zones", api_db.zones_query(f"z.ZoneId > {top['id']}"))
+    _send(con, run, "zones", api_db.zones_query(f"z.ZoneId > {top['id']}", through))
     (checked,) = run(["SELECT coalesce(max(last_checked_at), 0) AS at FROM players"])
-    # One job writes profiles, so the times they were checked only move on.
-    _send(con, run, "players", f"from players where last_checked_at > {checked['at']}")
+    # One job writes profiles, so the times they were checked only move on. Oldest first and
+    # from the newest time D1 holds, not after it: a run that stops part way then resumes where
+    # it stopped, instead of taking the newest row it sent to mean the rest arrived.
+    unsent = f"last_checked_at >= {checked['at']} order by last_checked_at, player_key"
+    _send(con, run, "players", f"from players where {unsent}")
     _send_leaderboards(con, run)
     _send_atlantis(con, run)
     # Last, because the API takes a new snapshot to mean the whole night has landed.
     for day in days:
-        run(_day_statements(con, day))
+        # A corrected older day must not roll its zones back to how they stood then.
+        run(_day_statements(con, day, max(day, through)))
         log.info("api: sent %s", day)
     _check_totals(con, run)
     log.info("api: %d day(s) sent, database is through %s", len(days), newest)
@@ -74,13 +81,13 @@ def sync_atlantis(raw: Path = config.RAW, run: Run | None = None) -> int:
     return _send_atlantis(con, run or _connect(), f"month = '{month}'")
 
 
-def _day_statements(con: duckdb.DuckDBPyConnection, day: str) -> list[str]:
-    """One day's events, the zones they touched and its snapshot, as one batch."""
+def _day_statements(con: duckdb.DuckDBPyConnection, day: str, through: str) -> list[str]:
+    """One day's events, the zones they touched as of `through`, and its snapshot, as one batch."""
     on_day = f"ts >= date '{day}' and ts < date '{day}' + 1"
     touched = f"z.ZoneId in (select zone_id from events where {on_day})"
     return [
         *api_db.insert_statements(con, "events", api_db.events_query(on_day)),
-        *api_db.insert_statements(con, "zones", api_db.zones_query(touched)),
+        *api_db.insert_statements(con, "zones", api_db.zones_query(touched, through)),
         *api_db.insert_statements(con, "snapshots", api_db.snapshots_query(on_day)),
     ]
 
@@ -114,18 +121,23 @@ def _send_atlantis(con: duckdb.DuckDBPyConnection, run: Run, where: str = "true"
     ]
     held = run([
         *described,
-        # Every reading covers all nineteen zones, so one zone's rows list them.
-        f"SELECT observed_at FROM atlantis_readings WHERE zone = 'Prime' AND {where}",
+        # Only readings held whole, so one that ever lands short is sent again.
+        f"SELECT observed_at FROM atlantis_readings r WHERE {where} GROUP BY month, observed_at "
+        "HAVING count(*) = (SELECT count(*) FROM atlantis_zones z WHERE z.month = r.month)",
     ])
     con.execute(
         f"create temp table unsent as from atlantis_readings where {where} "
         "and observed_at not in (select unnest(?::bigint[]))",
         [[row["observed_at"] for row in held]],
     )
-    _send(con, run, "atlantis_readings", "from unsent")
-    (readings,) = con.execute("select count(distinct observed_at) from unsent").fetchone()
-    log.info("api: sent %d Atlantis reading(s)", readings)
-    return readings
+    unsent = con.execute("select distinct observed_at from unsent order by 1").fetchall()
+    times = [at for (at,) in unsent]
+    for start in range(0, len(times), READINGS_PER_REQUEST):
+        chunk = times[start : start + READINGS_PER_REQUEST]
+        between = f"from unsent where observed_at between {chunk[0]} and {chunk[-1]}"
+        run(list(api_db.insert_statements(con, "atlantis_readings", between)))
+    log.info("api: sent %d Atlantis reading(s)", len(times))
+    return len(times)
 
 
 def _check_totals(con: duckdb.DuckDBPyConnection, run: Run) -> None:

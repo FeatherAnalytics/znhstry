@@ -18,7 +18,7 @@ async function call(path: string) {
 before(async () => {
   const schema = readFileSync(new URL("schema.sql", root), "utf8").replace(/^--.*$/gm, "");
   const zone = (id: number, lat: number, lon: number) =>
-    `INSERT INTO zones VALUES (${id}, 'Zone ${id}', 1, 1, ${lat}, ${lon}, ${Math.floor(lat)}, 0, 0, 0, 0, NULL, NULL)`;
+    `INSERT INTO zones VALUES (${id}, 'Zone ${id}', 1, 'Fiji', 1, 'Northern', ${lat}, ${lon}, ${Math.floor(lat)}, 0, 0, 0, 0, NULL, NULL)`;
   const event = (id: number, at: string, control: number, swarm: number) =>
     `INSERT INTO events VALUES (${id}, ${seconds(at)}, ${control}, 0, ${swarm}, 0, NULL)`;
   const statements = [
@@ -41,6 +41,11 @@ test("the radius reaches across the antimeridian and stops at its edge", async (
     (await call(`/zones/1/nearby?radius=${radius}`)).body.zones.map((zone: any) => zone.zone_id);
   assert.deepEqual(await ids(1.2), [1, 2]);
   assert.deepEqual(await ids(1.1), [1]);
+
+  const around = (await call("/zones/nearby?lat=0&lon=180&radius=1")).body;
+  assert.deepEqual([around.center, around.matching_zones], [{ latitude: 0, longitude: 180 }, 2]);
+  const { body: one } = await call("/zones/1");
+  assert.deepEqual([one.snapshot_id, one.region, one.recorded, one.control], ["2026-12-16", "Northern", false, "none"]);
 });
 
 test("compare splits days at midnight and tells a measured zero from no data", async () => {
@@ -52,6 +57,9 @@ test("compare splits days at midnight and tells a measured zero from no data", a
   assert.deepEqual(emptied.activity.swarm, { net: -800, added: 0, removed: 800 });
   assert.deepEqual([untouched.after.swarm, untouched.after.recorded], [0, false]);
   assert.deepEqual(body.unknown_zone_ids, [99]);
+
+  const repeated = (await call("/zones/compare?zone_ids=1,%201,01")).body.zones;
+  assert.deepEqual(repeated.map((zone: any) => zone.activity.updates), [emptied.activity.updates]);
 });
 
 test("daily history fills quiet days and keeps each day's last state", async () => {
@@ -60,13 +68,16 @@ test("daily history fills quiet days and keeps each day's last state", async () 
     body.readings.map((day: any) => [day.date, day.recorded, day.swarm, day.updates]),
     [["2026-12-13", false, 0, 0], ["2026-12-14", true, 500, 1], ["2026-12-15", true, 800, 1], ["2026-12-16", true, 0, 1]],
   );
+  // The window opens at the end of `from`, so the record's first day needs the day before it.
+  assert.equal((await call("/zones/1/history?from=2012-07-29&to=2012-07-30")).status, 200);
+  assert.equal((await call("/zones/1/history?from=2012-07-28&to=2012-07-30")).status, 400);
 });
 
 test("a player lookup ignores case, and a board compares with an earlier reading", async () => {
   const entry = (day: string, name: string, rank: number, value: number) =>
     env.DB.prepare(`INSERT INTO leaderboards VALUES ('world', '${day}', '${name.toLowerCase()}', ${rank}, '${name}', 'swarm', ${value})`);
   await env.DB.batch([
-    env.DB.prepare(`INSERT INTO players VALUES ('ada', 'Ada', 1, 'swarm', 100, 'active', 'General', 5, '2026-01-01', NULL, 1, '{"Spy":true,"Patriot":false}', 1), ('bo', 'Bo', 1, 'swarm', 50, 'retired', 'Private', 1, NULL, NULL, 2, '{"Spy":true,"Patriot":true}', 1), ('cy', 'Cy', 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1)`),
+    env.DB.prepare(`INSERT INTO players VALUES ('ada', 'Ada', 1, 'swarm', 100, 'active', 'General', 5, '2026-01-01', NULL, 1, '{"Spy":true,"Patriot":false}', 1, 1), ('bo', 'Bo', 1, 'swarm', 50, 'retired', 'Private', 1, NULL, NULL, 2, '{"Spy":true,"Patriot":true}', 1, 1), ('cy', 'Cy', 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1)`),
     entry("2026-12-05", "Ada", 1, 900),
     entry("2026-12-05", "Bo", 2, 100),
     entry("2026-12-16", "Ada", 2, 800),
@@ -106,7 +117,7 @@ test("filters and sorting choose which zones make the 100, and all=true returns 
       const swarm = id - 900;
       const at = seconds("2026-12-16T10:00:00Z");
       return [
-        `INSERT INTO zones VALUES (${id}, 'Crowd', 1, 1, 60, 60, 60, 2, 0, ${swarm}, 0, NULL, ${at})`,
+        `INSERT INTO zones VALUES (${id}, 'Crowd', 1, NULL, 1, NULL, 60, 60, 60, 2, 0, ${swarm}, 0, NULL, ${at})`,
         `INSERT INTO events VALUES (${id}, ${seconds("2026-12-10T10:00:00Z")}, 2, 0, 500, 0, NULL), (${id}, ${at}, 2, 0, ${swarm}, 0, NULL)`,
       ].map((sql) => env.DB.prepare(sql));
     }),
@@ -137,13 +148,19 @@ test("held looks back over the window while has looks at the zone now", async ()
   const at = seconds("2026-12-16T08:00:00Z");
   await env.DB.batch([
     // Swarm until Legion took it in the window; Legion throughout, with Faceless in it.
-    env.DB.prepare(`INSERT INTO zones VALUES (501, 'Taken', 1, 1, -30, -30, -30, 1, 70, 0, 0, NULL, ${at}), (502, 'Legion', 1, 1, -30, -30, -30, 1, 5, 0, 9, NULL, ${at})`),
+    env.DB.prepare(`INSERT INTO zones VALUES (501, 'Taken', 1, NULL, 1, NULL, -30, -30, -30, 1, 70, 0, 0, NULL, ${at}), (502, 'Legion', 1, NULL, 1, NULL, -30, -30, -30, 1, 5, 0, 9, NULL, ${at})`),
     env.DB.prepare(`INSERT INTO events VALUES (501, ${seconds("2026-12-01T08:00:00Z")}, 2, 0, 40, 0, NULL), (501, ${at}, 1, 70, 0, 0, NULL), (502, ${at}, 1, 5, 0, 9, NULL)`),
   ]);
   const ids = async (filter: string) =>
     (await call(`/zones/501/nearby?radius=1&days=7&${filter}`)).body.zones.map((zone: any) => zone.zone_id);
   assert.deepEqual(await ids("held=swarm&has=non_swarm"), [501]);
   assert.deepEqual(await ids("held=legion&sort=non_legion"), [502, 501]);
+
+  // 501 gained Legion bots and lost its Swarm ones; 503 has no update in the window and counts as zero, between them.
+  await env.DB.prepare(`INSERT INTO zones VALUES (503, 'Quiet', 1, NULL, 1, NULL, -30, -30, -30, 0, 0, 0, 0, NULL, NULL)`).run();
+  assert.deepEqual(await ids("sort=legion_gained"), [501, 502, 503]);
+  assert.deepEqual(await ids("sort=swarm_gained"), [502, 503, 501]);
+  assert.equal((await call(`/zones/501/nearby?radius=1&days=7&changed=${Array(120).fill("any").join(",")}`)).status, 200);
 });
 
 test("atlantis counts zones held, compares readings and thins a history", async () => {

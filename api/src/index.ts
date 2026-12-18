@@ -2,12 +2,12 @@ import { atlantisHistory, atlantisStandings, listTournaments } from "./atlantis.
 import { cacheHeaders, type Changes } from "./cache.ts";
 import { calculate, refreshCubes } from "./calculator.ts";
 import { names, parseFields, shapeResponse, type Fields, type Shape } from "./fields.ts";
-import { allowOnly, ApiError, flag, json } from "./http.ts";
+import { allowOnly, ApiError, badRequest, flag, json } from "./http.ts";
 import { leaderboard, listBoards } from "./leaderboards.ts";
-import { AREA_PARAMETERS, areaHistory, parseArea, parseListing, WIDE_KM, zonesNear, type Area } from "./nearby.ts";
+import { AREA_PARAMETERS, areaHistory, LISTING_PARAMETERS, parseArea, parseCenter, parseListing, zonesNear, type Area, type Center } from "./nearby.ts";
 import { PLAYER_PARAMETERS, playerProfile, searchPlayers } from "./players.ts";
 import { describeSnapshot, newestSnapshots, RECORD_START, resolveWindow, type Newest } from "./snapshots.ts";
-import { compareZones, findZone, parseZoneIds, zoneHistory } from "./zones.ts";
+import { compareZones, describeState, describeZone, findZone, parseZoneIds, zoneHistory, type ZoneRow } from "./zones.ts";
 
 const DOCS = "https://znhstry.com/api/";
 const DEFAULT_HISTORY_DAYS = 30;
@@ -16,6 +16,7 @@ export interface Env {
   DB: D1Database;
   RATE_LIMITER: RateLimit;
   WIDE_LIMITER: RateLimit;
+  SHARED_WIDE_LIMITER: RateLimit;
 }
 
 interface Call {
@@ -36,25 +37,39 @@ const snapshots = ({ newest }: Call) => ({
   earliest_id: RECORD_START,
 });
 
-async function searchAround({ db, params, key, newest, countAsWide }: Call, area: Area) {
-  if (area.km > WIDE_KM) await countAsWide();
-  const zone = await findZone(db, key);
+const zone = async ({ db, key, newest }: Call) => {
+  const found = await findZone(db, key);
+  return { snapshot_id: newest.latest.day, ...describeZone(found), ...describeState(found) };
+};
+
+/** Counts a wide search before the search itself runs, and says what was searched. */
+async function openSearch({ params, newest, countAsWide }: Call, area: Area, center: Center | ZoneRow) {
+  if (area.wide) await countAsWide();
   const latest = newest.latest.day;
   const window = area.days === null ? null : resolveWindow(params, latest, area.days);
-  return { zone, window, described: { snapshot_id: latest, center_zone_id: zone.zone_id, radius: area.radius, unit: area.unit, window } };
+  const described = {
+    snapshot_id: latest,
+    ...("zone_id" in center && { center_zone_id: center.zone_id }),
+    center: { latitude: center.latitude, longitude: center.longitude },
+    radius: area.radius,
+    unit: area.unit,
+    window,
+  };
+  return { window, described };
 }
 
-async function nearby(call: Call) {
+async function nearby(call: Call, center: Center | ZoneRow) {
   const area = parseArea(call.params, null);
   const listing = parseListing(call.params);
-  const { zone, window, described } = await searchAround(call, area);
-  return { ...described, ...(await zonesNear(call.db, zone, area, listing, window)) };
+  const { window, described } = await openSearch(call, area, center);
+  return { ...described, ...(await zonesNear(call.db, center, area, listing, window)) };
 }
 
 async function nearbyHistory(call: Call) {
   const area = parseArea(call.params, DEFAULT_HISTORY_DAYS);
-  const { zone, window, described } = await searchAround(call, area);
-  return { ...described, ...(await areaHistory(call.db, zone, area, window!)) };
+  const center = await findZone(call.db, call.key);
+  const { window, described } = await openSearch(call, area, center);
+  return { ...described, ...(await areaHistory(call.db, center, area, window!)) };
 }
 
 async function history({ db, params, key, newest }: Call) {
@@ -77,10 +92,18 @@ interface Route extends Shape {
 
 export const ROUTES: Route[] = [
   { path: "/v1/snapshots", accepts: [], handle: snapshots },
-  { path: "/v1/zones/{id}/nearby", accepts: [...AREA_PARAMETERS, "sort", "order", "limit", "all"], rows: "zones", handle: nearby },
+  { path: "/v1/zones/nearby", accepts: ["lat", "lon", ...AREA_PARAMETERS, ...LISTING_PARAMETERS], rows: "zones", handle: (call) => nearby(call, parseCenter(call.params)) },
+  { path: "/v1/zones/compare", accepts: ["zone_ids", "days", "from", "to"], rows: "zones", handle: compare },
+  // After the two fixed names above, which it would otherwise take for IDs.
+  { path: "/v1/zones/{id}", accepts: [], handle: zone },
+  {
+    path: "/v1/zones/{id}/nearby",
+    accepts: [...AREA_PARAMETERS, ...LISTING_PARAMETERS],
+    rows: "zones",
+    handle: async (call) => nearby(call, await findZone(call.db, call.key)),
+  },
   { path: "/v1/zones/{id}/nearby/history", accepts: AREA_PARAMETERS, rows: "readings", handle: nearbyHistory },
   { path: "/v1/zones/{id}/history", accepts: ["daily", "days", "from", "to"], rows: "readings", handle: history },
-  { path: "/v1/zones/compare", accepts: ["zone_ids", "days", "from", "to"], rows: "zones", handle: compare },
   {
     path: "/v1/players",
     accepts: PLAYER_PARAMETERS,
@@ -111,24 +134,32 @@ export const ROUTES: Route[] = [
 
 const MATCHERS = ROUTES.map((route) => ({ route, pattern: new RegExp(`^${route.path.replace(/\{\w+\}/, "([^/]+)")}$`) }));
 
+function decodeKey(raw: string | undefined): string {
+  try {
+    return decodeURIComponent(raw ?? "");
+  } catch {
+    throw badRequest("The address has a % that is not followed by two hex digits.");
+  }
+}
+
 function findRoute(path: string): { route: Route; key: string } {
   for (const { route, pattern } of MATCHERS) {
     const match = pattern.exec(path);
-    if (match) return { route, key: match[1] };
+    if (match) return { route, key: decodeKey(match[1]) };
   }
   throw new ApiError(404, "not_found", `There is no ${path}. See ${DOCS}`);
 }
 
 async function count(limiter: RateLimit, caller: string, problem: string): Promise<void> {
   const { success } = await limiter.limit({ key: caller });
-  if (!success) throw new ApiError(429, "rate_limited", `${problem}. Wait a minute and try again.`);
+  if (!success) throw new ApiError(429, "rate_limited", `${problem}. Wait a minute and try again.`, { "retry-after": "60" });
 }
 
 async function respond(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "");
   if (path === "") return Response.redirect(DOCS, 302);
-  if (request.method !== "GET" && request.method !== "HEAD") throw new ApiError(405, "method_not_allowed", "Use GET.");
+  if (request.method !== "GET" && request.method !== "HEAD") throw new ApiError(405, "method_not_allowed", "Use GET.", { allow: "GET, HEAD" });
 
   const caller = request.headers.get("cf-connecting-ip") ?? "unknown";
   await count(env.RATE_LIMITER, caller, "Too many requests");
@@ -137,7 +168,11 @@ async function respond(request: Request, env: Env): Promise<Response> {
   const params = url.searchParams;
   allowOnly(params, [...route.accepts, "fields"]);
   const fields = parseFields(params.get("fields"));
-  const countAsWide = () => count(env.WIDE_LIMITER, caller, `Too many searches wider than ${WIDE_KM} km`);
+  const countAsWide = async () => {
+    await count(env.WIDE_LIMITER, caller, "Too many wide searches");
+    // One key for everyone: D1 has no spending cap, and many addresses each within their own allowance still add up.
+    await count(env.SHARED_WIDE_LIMITER, "everyone", "The API is busy with wide searches");
+  };
   const { changes = "nightly" } = route;
   // Before the data, never alongside it: read after, a day that landed in between would keep an old answer until tomorrow.
   const newest = changes === "nightly" ? await newestSnapshots(env.DB) : null;
@@ -150,7 +185,9 @@ export default {
     try {
       return await respond(request, env);
     } catch (error) {
-      if (error instanceof ApiError) return json({ error: { code: error.code, message: error.message } }, error.status);
+      if (error instanceof ApiError) {
+        return json({ error: { code: error.code, message: error.message } }, error.status, { "cache-control": "no-store", ...error.headers });
+      }
       console.error(error);
       return json({ error: { code: "internal", message: "Something went wrong on our side." } }, 500);
     }

@@ -9,6 +9,7 @@ import pytest
 from znhstry import api_db, api_sync, leaderboards, profiles, schema
 
 LAST_SECOND = datetime(2026, 12, 16, 23, 59, 59)
+ATLANTIS_ZONES = ("Prime", "Legion 1")
 
 
 def write_raw(raw, events):
@@ -16,6 +17,13 @@ def write_raw(raw, events):
     changelog = raw / "changelog" / "year=2026"
     changelog.mkdir(parents=True, exist_ok=True)
     (raw / "zones").mkdir(exist_ok=True)
+    (raw / "lookups").mkdir(exist_ok=True)
+    pl.DataFrame({"countryid": [1], "Code": ["CL"], "Description": ["Chile"]}).write_parquet(
+        raw / "lookups" / "countries.parquet"
+    )
+    pl.DataFrame({"countryid": [1], "regionid": [1], "description": ["Maule"]}).write_parquet(
+        raw / "lookups" / "regions.parquet"
+    )
     log = pl.DataFrame(
         [(z, at, None, control, legion, swarm, 0) for z, at, control, legion, swarm in events],
         schema=schema.CHANGELOG_DTYPES,
@@ -48,13 +56,16 @@ def write_players(raw, fetches, standings):
 
 
 def write_atlantis(raw, readings):
-    """`readings` is (when, swarm) for the one zone, in December 2026."""
+    """`readings` is (when, swarm) for each of the two zones, in December 2026."""
     december, ends = date(2026, 12, 1), datetime(2026, 12, 6)
     tables = {
         "tournaments": ([(december, 1, 4, ends, None, "portal")], "ATLANTIS_TOURNAMENT_DTYPES"),
-        "zone_months": ([(december, "Prime", "Prime", False)], "ATLANTIS_ZONE_MONTH_DTYPES"),
+        "zone_months": (
+            [(december, zone, zone, False) for zone in ATLANTIS_ZONES],
+            "ATLANTIS_ZONE_MONTH_DTYPES",
+        ),
         "zones/year=2026": (
-            [(at, "Prime", swarm, 0, 0, "portal") for at, swarm in readings],
+            [(at, z, swarm, 0, 0, "portal") for at, swarm in readings for z in ATLANTIS_ZONES],
             "ATLANTIS_ZONE_DTYPES",
         ),
     }
@@ -79,6 +90,8 @@ def contents(db):
         "zones": db.execute("select * from zones order by zone_id").fetchall(),
         "players": db.execute("select * from players").fetchall(),
         "leaderboards": db.execute("select * from leaderboards").fetchall(),
+        "tournaments": db.execute("select * from atlantis_tournaments").fetchall(),
+        "atlantis_zones": db.execute("select * from atlantis_zones").fetchall(),
         "readings": db.execute("select * from atlantis_readings").fetchall(),
         "events": db.execute("select * from events order by zone_id, observed_at").fetchall(),
         "snapshots": db.execute(
@@ -149,3 +162,64 @@ def test_topping_up_matches_a_rebuild(tmp_path):
     live.execute("delete from events where zone_id = 8")
     with pytest.raises(SystemExit, match="Rebuild"):
         api_sync.sync_api_db(tmp_path, runner(live))
+
+
+def test_a_top_up_stopped_anywhere_resumes_to_match_a_rebuild(tmp_path, monkeypatch):
+    # One row a statement and one statement a request, so a run can stop between any two rows.
+    monkeypatch.setattr(api_db, "MAX_STATEMENT_BYTES", 1)
+    monkeypatch.setattr(api_sync, "STATEMENTS_PER_REQUEST", 1)
+    monkeypatch.setattr(api_sync, "READINGS_PER_REQUEST", 1)
+    write_raw(tmp_path, [(7, datetime(2026, 12, 15, 9), 2, 0, 100), (7, LAST_SECOND, 2, 0, 200)])
+    write_players(tmp_path, [(name, datetime(2026, 12, 1), True, 10) for name in "abcdef"], [])
+    write_atlantis(tmp_path, [(datetime(2026, 12, 5, 10), 5)])
+    live = rebuild(tmp_path, tmp_path / "out")
+
+    write_raw(
+        tmp_path,
+        [
+            (7, datetime(2026, 12, 15, 9), 2, 0, 100),
+            (7, LAST_SECOND, 2, 0, 200),
+            (7, datetime(2026, 12, 17, 12), 2, 0, 900),
+            (7, datetime(2026, 12, 18, 9), 2, 0, 950),
+            (8, datetime(2026, 12, 18, 12), 1, 50, 0),
+            (7, datetime(2026, 12, 19, 0, 0, 3), 1, 5, 0),
+        ],
+    )
+    # Checked in the opposite order to their names, which is the order a rebuild writes them in.
+    refreshed = [(name, datetime(2026, 12, 18, 0, i), True, 11) for i, name in enumerate("fedcba")]
+    write_players(tmp_path, refreshed, [(date(2026, 12, 18), name, 1, 9) for name in "abc"])
+    write_atlantis(tmp_path, [(datetime(2026, 12, 5, 10, m), max(m, 5)) for m in range(0, 30, 5)])
+
+    send = runner(live)
+    budget = 0
+    days_landed = set()
+
+    def stopping(statements):
+        nonlocal budget
+        if statements[0].startswith("INSERT"):
+            budget -= 1
+            if budget < 0:
+                raise ConnectionError
+        rows = send(statements)
+        # Once more as each day lands: the stop that leaves a snapshot with later days unsent.
+        if "INTO events" in statements[0] and statements[0] not in days_landed:
+            days_landed.add(statements[0])
+            raise ConnectionError
+        return rows
+
+    # No zone ahead of the newest snapshot, and no tournament reading short of a zone.
+    broken = (
+        "select (select count(*) from zones where updated_at >= "
+        "(select unixepoch(max(day), '+1 day') from snapshots)) + (select count(*) from "
+        "(select 1 from atlantis_readings group by observed_at having count(*) <> 2))"
+    )
+    # A longer run each time, so the stopping points vary and the last run finishes.
+    for allowed in range(100):
+        budget = allowed
+        try:
+            api_sync.sync_api_db(tmp_path, stopping)
+            break
+        except ConnectionError:
+            assert live.execute(broken).fetchone()[0] == 0
+    assert len(days_landed) == 3
+    assert contents(live) == contents(rebuild(tmp_path, tmp_path / "out"))

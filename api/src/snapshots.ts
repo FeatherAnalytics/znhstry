@@ -2,6 +2,8 @@ import { badRequest, notReady, optionalNumber } from "./http.ts";
 
 /** QONQR's release. Earlier rows are test data and backfill. */
 export const RECORD_START = "2012-07-30";
+/** A window opens at the end of `from`, so reaching the first day takes the day before it. */
+const EARLIEST_FROM = "2012-07-29";
 export const MAX_DAYS = 36_500;
 const DAY_SECONDS = 86_400;
 
@@ -69,8 +71,11 @@ export function resolveWindow(params: URLSearchParams, latest: string, defaultDa
   const given = optionalDate(params, "from");
   if (given !== null && days !== null) throw badRequest("Send from or days, not both.");
   const from = given ?? addDays(to, -(days ?? defaultDays));
-  if (from < RECORD_START || to > latest) {
-    throw badRequest(`That window is ${from} to ${to}. The record runs from ${RECORD_START} to ${latest}, the newest complete day.`, "no_such_snapshot");
+  if (from < EARLIEST_FROM || to > latest) {
+    throw badRequest(
+      `That window opens at the end of ${from} and closes at the end of ${to}. The record runs from ${RECORD_START} to ${latest}, the newest complete day, so from can be ${EARLIEST_FROM} at the earliest.`,
+      "no_such_snapshot",
+    );
   }
   if (from >= to) throw badRequest("from must be before to.");
   return { from, to };

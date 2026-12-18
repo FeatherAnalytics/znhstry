@@ -10,11 +10,14 @@ DROP TABLE IF EXISTS atlantis_zones;
 DROP TABLE IF EXISTS atlantis_readings;
 
 -- State columns are the zone's last event through the newest snapshot; updated_at is null when it has none.
+-- country and region are null for an ID the lookups do not name yet.
 CREATE TABLE zones (
   zone_id INTEGER PRIMARY KEY,
   description TEXT NOT NULL,
   country_id INTEGER NOT NULL,
+  country TEXT,
   region_id INTEGER NOT NULL,
+  region TEXT,
   latitude REAL NOT NULL,
   longitude REAL NOT NULL,
   lat_band INTEGER NOT NULL,
@@ -50,6 +53,7 @@ CREATE TABLE snapshots (
 ) WITHOUT ROWID;
 
 -- Keyed by lowercase name. Profile columns are null for a name whose profile QONQR has never shown us.
+-- profile_fetched_at is when they were read; a later check that found no profile moves only last_checked_at.
 CREATE TABLE players (
   player_key TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -63,6 +67,7 @@ CREATE TABLE players (
   start_date TEXT,
   medals_earned INTEGER,
   medals TEXT,
+  profile_fetched_at INTEGER,
   last_checked_at INTEGER NOT NULL
 ) WITHOUT ROWID;
 

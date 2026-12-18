@@ -56,6 +56,8 @@ def open_record(raw: Path = config.RAW) -> tuple[duckdb.DuckDBPyConnection, date
         f"from read_parquet('{raw}/changelog/*/*.parquet')"
     )
     con.execute(f"create view raw_zones as from read_parquet('{raw}/zones/zones.parquet')")
+    for lookup in ("countries", "regions"):
+        con.execute(f"create view {lookup} as from read_parquet('{raw}/lookups/{lookup}.parquet')")
 
     # The newest event's own day is a fragment: a slot spans midnight, and reaching past it is what
     # proves the day before was read whole. Same rule as `plan_slots`.
@@ -142,22 +144,34 @@ def _players_query(raw: Path) -> str:
         strftime(p.current_rank_achieved_on, '%Y-%m-%d') as current_rank_achieved_on,
         strftime(p.start_date, '%Y-%m-%d') as start_date, {medal_count} as medals_earned,
         case when p.player_key is not null then to_json({{{medals}}})::varchar end as medals,
+        epoch_us(p.scraped_at) // 1000000 as profile_fetched_at,
         epoch_us(c.last_checked_at) // 1000000 as last_checked_at
     from checks c left join latest p using (player_key)
     order by player_key
     """
 
 
-def zones_query(where: str = "true") -> str:
+def zones_query(where: str = "true", through: str | None = None) -> str:
+    """Zones as they stood at the end of the day `through`, or of the whole record.
+
+    A top-up sends one day at a time, and a zone must not show a later day's bots under an
+    earlier snapshot if the run stops in between.
+    """
+    before = f"where ts < date '{through}' + 1" if through else ""
+    # Regions on RegionId alone: adding the country drops zones whose two disagree upstream.
     return f"""
     select z.ZoneId as zone_id, z.Description as description, z.CountryId as country_id,
-        z.RegionId as region_id, z.Latitude as latitude, z.Longitude as longitude,
+        c.Description as country, z.RegionId as region_id, r.description as region,
+        z.Latitude as latitude, z.Longitude as longitude,
         floor(z.Latitude)::int as lat_band, coalesce(e.control, 0) as control,
         coalesce(e.legion, 0) as legion, coalesce(e.swarm, 0) as swarm,
         coalesce(e.faceless, 0) as faceless, e.captured_at, e.observed_at as updated_at
     from raw_zones z
+    left join countries c on c.countryid = z.CountryId
+    left join regions r on r.regionid = z.RegionId
     left join (
-        from events qualify row_number() over (partition by zone_id order by observed_at desc) = 1
+        from events {before}
+        qualify row_number() over (partition by zone_id order by observed_at desc) = 1
     ) e on e.zone_id = z.ZoneId
     where {where}
     order by z.ZoneId

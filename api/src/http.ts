@@ -1,11 +1,13 @@
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
+  readonly headers: Record<string, string>;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, headers: Record<string, string> = {}) {
     super(message);
     this.status = status;
     this.code = code;
+    this.headers = headers;
   }
 }
 
@@ -38,9 +40,15 @@ export const optionalNumber = (params: URLSearchParams, name: string, max: numbe
 export const optionalOne = <T extends string>(params: URLSearchParams, name: string, allowed: readonly T[]): T | null =>
   params.has(name) ? oneOf(params.get(name)!, name, allowed) : null;
 
-/** A comma-separated parameter. Empty when it was not sent. */
+/** A comma-separated parameter, each value once. Empty when it was not sent. */
 export const listOf = <T extends string>(params: URLSearchParams, name: string, allowed: readonly T[]): T[] =>
-  params.has(name) ? params.get(name)!.split(",").map((item) => oneOf(item, name, allowed)) : [];
+  params.has(name) ? [...new Set(params.get(name)!.split(",").map((item) => oneOf(item, name, allowed)))] : [];
+
+/** A plain decimal such as 25 or 0.5. `Number` alone would also take 0x10 and 1e3. */
+export function decimal(raw: string | null, name: string): number {
+  if (raw === null || !/^-?\d+(\.\d+)?$/.test(raw)) throw badRequest(`${name} must be a number, such as 25 or 0.5.`);
+  return Number(raw);
+}
 
 export const flag = (params: URLSearchParams, name: string): boolean => optionalOne(params, name, ["true", "false"]) === "true";
 

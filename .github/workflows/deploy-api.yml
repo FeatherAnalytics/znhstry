@@ -52,7 +52,9 @@ jobs:
           wranglerVersion: "4"
 
       # A new custom domain takes a minute or two to get its certificate.
+      # `shell: bash` adds pipefail; without it a failed curl leaves jq to succeed on nothing.
       - name: Check it answers
+        shell: bash
         run: |
           curl -sf --retry 20 --retry-delay 15 --retry-all-errors https://api.znhstry.com/v1/snapshots \
-            | jq -r '"serving through \(.latest.id)"' >> "$GITHUB_STEP_SUMMARY"
+            | jq -er '.latest.id // error("no snapshot") | "serving through \(.)"' >> "$GITHUB_STEP_SUMMARY"

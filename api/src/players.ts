@@ -1,5 +1,5 @@
 import { FACTIONS } from "./factions.ts";
-import { ApiError, listOf, oneOf, optionalNumber, rowLimit, sortOrder } from "./http.ts";
+import { ApiError, badRequest, listOf, oneOf, optionalNumber, rowLimit, sortOrder } from "./http.ts";
 import { currentStandings } from "./leaderboards.ts";
 import { isoTime } from "./snapshots.ts";
 
@@ -32,12 +32,14 @@ interface PlayerRow {
   start_date: string | null;
   medals_earned: number | null;
   medals: string | null;
+  profile_fetched_at: number | null;
   last_checked_at: number;
 }
 
-const describePlayer = ({ player_key, found, last_checked_at, medals, ...profile }: PlayerRow) => ({
+const describePlayer = ({ player_key, found, profile_fetched_at, last_checked_at, medals, ...profile }: PlayerRow) => ({
   ...profile,
   found: found === 1,
+  profile_fetched_at: isoTime(profile_fetched_at),
   last_checked_at: isoTime(last_checked_at),
   medals: medals && (JSON.parse(medals) as Record<string, boolean>),
 });
@@ -65,6 +67,7 @@ export async function searchPlayers(db: D1Database, params: URLSearchParams, wit
   };
 
   const name = params.get("name");
+  if (name?.trim() === "") throw badRequest("name must not be empty.");
   if (name) where("instr(player_key, ?) > 0", name.toLowerCase());
   for (const [column, allowed] of [["faction", FACTIONS], ["status", STATUSES]] as const) {
     const wanted = listOf(params, column, allowed);
@@ -87,7 +90,7 @@ export async function searchPlayers(db: D1Database, params: URLSearchParams, wit
   const { results } = await db
     .prepare(
       `SELECT player_key, name, faction, level, status, current_rank, rank_points, current_rank_achieved_on,
-        start_date, medals_earned, found, last_checked_at, ${medals}, count(*) OVER () AS matching
+        start_date, medals_earned, found, profile_fetched_at, last_checked_at, ${medals}, count(*) OVER () AS matching
       FROM players WHERE ${conditions.join(" AND ")}
       ORDER BY ${sort === "name" ? "player_key" : sort} ${order} NULLS LAST, player_key LIMIT ?`,
     )

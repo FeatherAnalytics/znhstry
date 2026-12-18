@@ -26,7 +26,7 @@ export function calculate(params: URLSearchParams) {
 export function refreshCubes(params: URLSearchParams) {
   const nanobot = optionalNumber(params, "nanobot_refreshes", MAX_REFRESHES, 0) ?? 0;
   const energy = optionalNumber(params, "energy_refreshes", MAX_REFRESHES, 0) ?? 0;
-  if (params.size === 0) throw badRequest("Send nanobot_refreshes, energy_refreshes or both.");
+  if (!params.has("nanobot_refreshes") && !params.has("energy_refreshes")) throw badRequest("Send nanobot_refreshes, energy_refreshes or both.");
   const energyCubes = Math.ceil(energy / RECHARGES_PER_CUBE);
   return {
     nanobot_refreshes: nanobot,

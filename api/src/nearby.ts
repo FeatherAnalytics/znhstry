@@ -1,13 +1,16 @@
 import { CONTROL, factionColumns, FACTIONS, perFaction, type Counts } from "./factions.ts";
-import { badRequest, listOf, oneOf, optionalNumber, optionalOne, rowLimit, sortOrder } from "./http.ts";
+import { badRequest, decimal, listOf, oneOf, optionalNumber, optionalOne, rowLimit, sortOrder } from "./http.ts";
 import { daysIn, endOf, MAX_DAYS, type Window } from "./snapshots.ts";
-import { activitySql, changesSql, describeActivity, describeState, type ActivityRow, type ZoneRow } from "./zones.ts";
+import { activitySql, changesSql, describeActivity, describeState, describeZone, type ActivityRow, type ZoneRow } from "./zones.ts";
 
 /** The most `all=true` returns. Past this a response outgrows what a Worker can hold in memory. */
 const MAX_ALL = 50_000;
 const MAX_RADIUS_KM = 2_000;
 /** About 310 miles. Past this a search can read a million rows or more. */
-export const WIDE_KM = 500;
+const WIDE_KM = 500;
+/** About 62 miles. A search that also looks over a window reads every update in it, so it is wide from here:
+ * 500 km of Europe over the whole record read 16 million rows. */
+const WINDOWED_WIDE_KM = 100;
 /** A wide search over a longer window reads tens of millions and holds up everyone else. */
 const WIDE_MAX_DAYS = 366;
 const KM_PER_MILE = 1.609344;
@@ -48,7 +51,11 @@ export interface Area {
   conditions: string[];
   /** Whether a condition reads how zones moved over the window. */
   needsActivity: boolean;
+  /** Whether it counts against the smaller allowance for searches that read much of the database. */
+  wide: boolean;
 }
+
+export type Center = Pick<ZoneRow, "latitude" | "longitude">;
 
 export interface Listing {
   orderBy: string;
@@ -57,10 +64,18 @@ export interface Listing {
 }
 
 export const AREA_PARAMETERS = ["radius", "unit", "control", "has", "days", "held", "lost", "gained", "changed"];
+export const LISTING_PARAMETERS = ["sort", "order", "limit", "all"];
+
+export function parseCenter(params: URLSearchParams): Center {
+  const latitude = decimal(params.get("lat"), "lat");
+  const longitude = decimal(params.get("lon"), "lon");
+  if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) throw badRequest("lat must be from -90 to 90 and lon from -180 to 180.");
+  return { latitude, longitude };
+}
 
 function parseRadius(params: URLSearchParams): Pick<Area, "radius" | "unit" | "km"> {
   const unit = optionalOne(params, "unit", ["km", "mi"]) ?? "km";
-  const radius = Number(params.get("radius"));
+  const radius = decimal(params.get("radius"), "radius");
   const km = unit === "mi" ? radius * KM_PER_MILE : radius;
   if (!(km > 0 && km <= MAX_RADIUS_KM)) {
     const max = unit === "mi" ? Math.floor(MAX_RADIUS_KM / KM_PER_MILE) : MAX_RADIUS_KM;
@@ -87,21 +102,24 @@ export function parseArea(params: URLSearchParams, defaultDays: number | null): 
   const days = optionalNumber(params, "days", MAX_DAYS) ?? defaultDays;
   if (days === null && overWindow.length > 0) throw badRequest("Add days: held, lost, gained and changed look over a window.");
   const area = parseRadius(params);
-  if (days !== null && days > WIDE_MAX_DAYS && area.km > WIDE_KM) throw badRequest(`Past ${WIDE_KM} km, days can be at most ${WIDE_MAX_DAYS}.`);
+  const windowedWide = days !== null && area.km > WINDOWED_WIDE_KM;
+  if (windowedWide && days > WIDE_MAX_DAYS) throw badRequest(`Past ${WINDOWED_WIDE_KM} km, days can be at most ${WIDE_MAX_DAYS}.`);
 
   const conditions = [...overWindow];
   const control = optionalOne(params, "control", CONTROL);
   if (control) conditions.push(`control = ${CONTROL.indexOf(control)}`);
   const has = optionalOne(params, "has", Object.keys(PRESENT));
   if (has) conditions.push(`${PRESENT[has]} > 0`);
-  return { ...area, days, conditions, needsActivity: overWindow.length > 0 };
+  return { ...area, days, conditions, needsActivity: overWindow.length > 0, wide: area.km > WIDE_KM || windowedWide };
 }
 
 export function parseListing(params: URLSearchParams): Listing {
   const sort = oneOf(params.get("sort") ?? "distance", "sort", Object.keys(SORTS));
   if (sort in ACTIVITY_SORTS && !params.has("days")) throw badRequest(`Add days: ${sort} is counted over a window.`);
+  // A zone with no update in the window has no activity row, and the response shows it as zero.
+  const by = sort in ACTIVITY_SORTS ? `coalesce(${SORTS[sort]}, 0)` : SORTS[sort];
   return {
-    orderBy: `${SORTS[sort]} ${sortOrder(params, sort === "distance" ? "asc" : "desc")} NULLS LAST, km, zone_id`,
+    orderBy: `${by} ${sortOrder(params, sort === "distance" ? "asc" : "desc")} NULLS LAST, km, zone_id`,
     ...rowLimit(params, MAX_ALL),
   };
 }
@@ -110,7 +128,7 @@ const radians = (degrees: number): number => (degrees * Math.PI) / 180;
 const degrees = (angle: number): number => (angle * 180) / Math.PI;
 
 /** Longitude ranges covering the circle: two when it crosses the antimeridian, everything when it reaches a pole. */
-function longitudeRanges(center: ZoneRow, angle: number): [number, number][] {
+function longitudeRanges(center: Center, angle: number): [number, number][] {
   if (Math.abs(center.latitude) + degrees(angle) >= 90) return [[-180, 180]];
   const half = degrees(Math.asin(Math.sin(angle) / Math.cos(radians(center.latitude))));
   const west = center.longitude - half;
@@ -120,7 +138,7 @@ function longitudeRanges(center: ZoneRow, angle: number): [number, number][] {
   return [[west, east]];
 }
 
-function latitudeBands(center: ZoneRow, angle: number): number[] {
+function latitudeBands(center: Center, angle: number): number[] {
   const first = Math.floor(center.latitude - degrees(angle));
   const last = Math.floor(center.latitude + degrees(angle));
   return Array.from({ length: last - first + 1 }, (_, i) => first + i);
@@ -148,7 +166,7 @@ const matchedCte = ({ days, conditions }: Area, withActivity: boolean): string =
     WHERE ${["TRUE", ...conditions].join(" AND ")}
   )`;
 
-function areaBindings(center: ZoneRow, { km }: Area, window: Window | null) {
+function areaBindings(center: Center, { km }: Area, window: Window | null) {
   const angle = (km * BBOX_MARGIN) / EARTH_RADIUS_KM;
   return [
     window ? endOf(window.from) : 0,
@@ -163,7 +181,7 @@ function areaBindings(center: ZoneRow, { km }: Area, window: Window | null) {
 
 type FoundRow = ZoneRow & ActivityRow & Record<`total_${keyof Counts}`, number> & { km: number; matching: number };
 
-export async function zonesNear(db: D1Database, center: ZoneRow, area: Area, listing: Listing, window: Window | null) {
+export async function zonesNear(db: D1Database, center: Center, area: Area, listing: Listing, window: Window | null) {
   const { results } = await db
     .prepare(
       `${matchedCte(area, window !== null)}
@@ -182,12 +200,7 @@ export async function zonesNear(db: D1Database, center: ZoneRow, area: Area, lis
     returned_zones: results.length,
     totals: perFaction((f) => first?.[`total_${f}`] ?? 0),
     zones: results.map((zone) => ({
-      zone_id: zone.zone_id,
-      description: zone.description,
-      country_id: zone.country_id,
-      region_id: zone.region_id,
-      latitude: zone.latitude,
-      longitude: zone.longitude,
+      ...describeZone(zone),
       distance: Number((area.unit === "mi" ? zone.km / KM_PER_MILE : zone.km).toFixed(3)),
       ...describeState(zone),
       ...(window && { activity: describeActivity(zone) }),
@@ -197,7 +210,7 @@ export async function zonesNear(db: D1Database, center: ZoneRow, area: Area, lis
 
 /** The matching zones' bots at the end of each day. Their totals now, less every change, is where the window opened,
  * so only zones that moved need reading. The first row carries those totals, as day -1. */
-export async function areaHistory(db: D1Database, center: ZoneRow, area: Area, window: Window) {
+export async function areaHistory(db: D1Database, center: Center, area: Area, window: Window) {
   const { results } = await db
     .prepare(
       // D1 binds every number as a float, so without the cast the division keeps its fraction.

@@ -27,8 +27,9 @@ function copyPath(from: Row, to: Row, path: string[], depth = 0): void {
   if (depth === path.length - 1 || value === null) {
     to[name] = value;
   } else if (isRow(value)) {
-    // Already there whole when the parent was asked for too; writing into it would change the source row.
-    if (to[name] !== value) copyPath(value, (to[name] ??= {}) as Row, path, depth + 1);
+    // Already there whole when the parent was asked for too. Writing into it would change the source row, so the
+    // rest of the path is copied nowhere, only to check that it exists.
+    copyPath(value, to[name] === value ? {} : ((to[name] ??= {}) as Row), path, depth + 1);
   } else {
     throw badRequest(`${name} has no fields inside it, so ${path.join(".")} is not one.`);
   }

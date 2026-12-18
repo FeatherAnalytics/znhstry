@@ -81,6 +81,8 @@ export async function atlantisStandings(db: D1Database, params: URLSearchParams)
   const tournament = await findTournament(db, params);
   const { month } = tournament;
   const times = (await db.prepare(COMPARED_READINGS).bind(month, minutes).first<{ now: number | null; was: number | null }>())!;
+  // A new month's tournament row lands a moment before its first reading.
+  if (times.now === null) throw notReady();
   const readingAt = db.prepare(
     "SELECT z.zone, z.name, z.cubes_allowed, r.legion, r.swarm, r.faceless FROM atlantis_zones z CROSS JOIN atlantis_readings r USING (month, zone) WHERE z.month = ? AND r.observed_at = ?",
   );

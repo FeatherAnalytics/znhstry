@@ -139,6 +139,7 @@ jobs:
       # layout the parser cannot read is caught in Python: it writes a `state.json` with a
       # retry time and exits 0, so that case archives and the next run tries again.
       - name: Archive Atlantis data
+        id: archive
         if: steps.gate.outputs.run == 'true'
         working-directory: pipeline
         run: uv run python -m znhstry archive --prefix atlantis/
@@ -178,15 +179,22 @@ jobs:
           uv run python -m znhstry marts --only atlantis
           uv run python -m znhstry upload --marts --only atlantis
 
-      # Runs even when a publish above failed: it needs only the rows already archived. The
-      # nightly's `api` job sends whatever a failed run leaves out.
+      # Runs even when a publish above failed, but only once the reading is archived: the API
+      # must never hold one the raw layer lacks. Its own failure cannot fail the run, because
+      # the nightly's `api` job sends whatever this leaves out and a D1 outage or a rebuild in
+      # progress would otherwise turn every collection red.
       - name: Send the reading to the API
-        if: ${{ !cancelled() && steps.atlantis.outcome == 'success' && vars.API_ENABLED == 'true' }}
+        if: ${{ !cancelled() && steps.archive.outcome == 'success' && vars.API_ENABLED == 'true' }}
+        continue-on-error: true
         working-directory: pipeline
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_D1_TOKEN: ${{ secrets.CLOUDFLARE_D1_TOKEN }}
-        run: uv run python -m znhstry api-sync --only atlantis
+        run: |
+          uv run python -m znhstry api-sync --only atlantis || {
+            echo "::warning::the API did not get this reading; the nightly's api job will send it"
+            exit 1
+          }
 
       - name: Report
         if: steps.gate.outputs.run == 'true'

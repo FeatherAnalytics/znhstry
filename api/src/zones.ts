@@ -10,7 +10,9 @@ export interface ZoneRow extends StateRow {
   zone_id: number;
   description: string;
   country_id: number;
+  country: string | null;
   region_id: number;
+  region: string | null;
   latitude: number;
   longitude: number;
 }
@@ -24,6 +26,9 @@ export const describeState = (row: StateRow) => ({
   last_update_at: isoTime(row.updated_at),
 });
 
+export const describeZone = ({ zone_id, description, country_id, country, region_id, region, latitude, longitude }: ZoneRow) =>
+  ({ zone_id, description, country_id, country, region_id, region, latitude, longitude });
+
 const parseZoneId = (raw: string): number => wholeNumber(raw, "A zone ID", Number.MAX_SAFE_INTEGER);
 
 export async function findZone(db: D1Database, rawId: string): Promise<ZoneRow> {
@@ -34,7 +39,8 @@ export async function findZone(db: D1Database, rawId: string): Promise<ZoneRow> 
 }
 
 export function parseZoneIds(raw: string | null): number[] {
-  const ids = [...new Set((raw ?? "").split(","))].filter(Boolean).map((id) => parseZoneId(id.trim()));
+  // As numbers before removing repeats: 7 and 07 are one zone, and a zone listed twice has its activity counted twice.
+  const ids = raw ? [...new Set(raw.split(",").map((id) => parseZoneId(id.trim())))] : [];
   if (ids.length === 0 || ids.length > MAX_ZONE_IDS) throw badRequest(`zone_ids must be 1 to ${MAX_ZONE_IDS} zone IDs, separated by commas.`);
   return ids;
 }

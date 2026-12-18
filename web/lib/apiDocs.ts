@@ -1,6 +1,15 @@
 /** The API reference: what the API page shows, and what `api/test/docs.test.ts` holds the Worker to. */
 
 export const API_ORIGIN = "https://api.znhstry.com";
+export const MARTS_ORIGIN = "https://data.znhstry.com/marts";
+
+/** The published Parquet tables behind each part of the API, for anyone who wants all of it. */
+export const BULK_TABLES = [
+  { what: "Zones", tables: ["dim_zone", "fct_zone_events"] },
+  { what: "Players", tables: ["dim_player", "fct_player_profile"] },
+  { what: "Leaderboards", tables: ["fct_leaderboard_entry"] },
+  { what: "Atlantis", tables: ["stg_atlantis_zones", "stg_atlantis_tournaments"] },
+];
 
 export interface Parameter {
   name: string;
@@ -25,12 +34,23 @@ export interface Endpoint {
 
 const LIMIT: Parameter = { name: "limit", values: "How many to return. 100 by default." };
 const MONTH: Parameter = { name: "month", values: "YYYY-MM. Default: the newest tournament." };
+const LISTING: Parameter[] = [
+  { name: "sort", values: "distance (default), last_update_at, or any value of has. With days also gained, lost, changed, or one faction, such as swarm_lost or legion_gained." },
+  { name: "order", values: "asc or desc. Nearest first for distance, otherwise largest or newest first." },
+  LIMIT,
+  { name: "all", values: "true returns every match, up to 50,000. Beyond that it is an error." },
+];
+const NEARBY_NOTES = [
+  "A zone must match every filter you send.",
+  "matching_zones and totals cover every match, not just the zones returned. limit is a top-N, not a page: for everything, use all=true or the bulk files.",
+  "Wide searches are limited to 10 a minute: wider than 310 miles (500 km), or wider than 62 miles (100 km) with days.",
+];
 const AREA: Parameter[] = [
   { name: "radius", values: "Required. Up to 1,242 miles or 2,000 km." },
   { name: "unit", values: "km (default) or mi." },
   { name: "control", values: "Who controls the zone now: legion, swarm, faceless or none. A zone keeps its holder after the last bot is gone." },
   { name: "has", values: "Whose bots are in the zone now: bots (anyone's), legion, swarm, faceless, non_legion, non_swarm or non_faceless." },
-  { name: "days", values: "Looks over the last N days and adds each zone's activity. The next four need it. At most 366 past 310 miles (500 km)." },
+  { name: "days", values: "Looks over the last N days and adds each zone's activity. The next four need it. At most 366 past 62 miles (100 km)." },
   { name: "held", values: "A faction that controlled the zone at any point in those days." },
   { name: "lost", values: "Zones with fewer bots than when the window opened: one faction, a list such as legion,swarm (each of them), any (at least one) or total (all bots together)." },
   { name: "gained", values: "The same, for zones with more bots." },
@@ -38,7 +58,7 @@ const AREA: Parameter[] = [
 ];
 const FROM_TO: Parameter[] = [
   { name: "days", values: "The last N days, ending at to. Send this or from, not both." },
-  { name: "from", values: "YYYY-MM-DD. The window opens at the end of this day." },
+  { name: "from", values: "YYYY-MM-DD. The window opens at the end of this day, so it is the day before the first one you want: 2026-11-30 for all of December, and 2012-07-29 for the start of the record." },
   { name: "to", values: "YYYY-MM-DD. The window closes at the end of this day. Default: the newest snapshot." },
 ];
 
@@ -71,18 +91,8 @@ export const ENDPOINTS: Endpoint[] = [
     title: "Zones in a radius",
     path: "/v1/zones/{id}/nearby",
     summary: "Zones around a zone, filtered and sorted, with the bots in each.",
-    parameters: [
-      ...AREA,
-      { name: "sort", values: "distance (default), last_update_at, or any value of has. With days also gained, lost, changed, or one faction, such as swarm_lost or legion_gained." },
-      { name: "order", values: "asc or desc. Nearest first for distance, otherwise largest or newest first." },
-      LIMIT,
-      { name: "all", values: "true returns every match, up to 50,000. Beyond that it is an error." },
-    ],
-    notes: [
-      "A zone must match every filter you send.",
-      "matching_zones and totals cover every match, not just the zones returned.",
-      "Searches wider than 310 miles (500 km) are limited to 10 a minute.",
-    ],
+    parameters: [...AREA, ...LISTING],
+    notes: NEARBY_NOTES,
     examples: [
       { ask: "Every zone within 25 miles", path: "/v1/zones/1536350/nearby?radius=25&unit=mi&all=true" },
       { ask: "Zones within 30 miles that changed in the last 3 days", path: "/v1/zones/1536350/nearby?radius=30&unit=mi&days=3&changed=any" },
@@ -92,6 +102,7 @@ export const ENDPOINTS: Endpoint[] = [
     response: `{
   "snapshot_id": "2026-12-16",
   "center_zone_id": 1536350,
+  "center": { "latitude": 32.91068, "longitude": -96.5311 },
   "radius": 25,
   "unit": "mi",
   "window": { "from": "2026-12-09", "to": "2026-12-16" },
@@ -103,7 +114,9 @@ export const ENDPOINTS: Endpoint[] = [
       "zone_id": 1536350,
       "description": "Dalrock",
       "country_id": 233,
+      "country": "United States",
       "region_id": 3549,
+      "region": "Texas",
       "latitude": 32.91068,
       "longitude": -96.5311,
       "distance": 0,
@@ -127,12 +140,73 @@ export const ENDPOINTS: Endpoint[] = [
 }`,
   },
   {
+    id: "nearby-point",
+    title: "Zones around a point",
+    path: "/v1/zones/nearby",
+    summary: "The same search around a latitude and longitude, for when you know a place and not a zone ID.",
+    parameters: [
+      { name: "lat", values: "Required. Latitude, -90 to 90." },
+      { name: "lon", values: "Required. Longitude, -180 to 180." },
+      ...AREA,
+      ...LISTING,
+    ],
+    notes: NEARBY_NOTES,
+    examples: [
+      { ask: "The 10 zones nearest a point", path: "/v1/zones/nearby?lat=32.91&lon=-96.53&radius=10&unit=mi&limit=10" },
+      { ask: "Just their IDs and names", path: "/v1/zones/nearby?lat=32.91&lon=-96.53&radius=10&unit=mi&limit=10&fields=zone_id,description,distance" },
+    ],
+    response: `{
+  "snapshot_id": "2026-12-16",
+  "center": { "latitude": 32.91, "longitude": -96.53 },
+  "radius": 10,
+  "unit": "mi",
+  "window": null,
+  "matching_zones": 28,
+  "returned_zones": 10,
+  "totals": { "swarm": 0, "faceless": 3028, "legion": 27341443 },
+  "zones": [
+    { "zone_id": 1536350, "description": "Dalrock", "distance": 0.079, ... },
+    ...
+  ]
+}`,
+  },
+  {
+    id: "zone",
+    title: "One zone",
+    path: "/v1/zones/{id}",
+    summary: "A zone as it stands in the newest snapshot.",
+    parameters: [],
+    notes: ["control is QONQR's holder, which a zone keeps after its last bot is gone. The three counts say who has bots there."],
+    examples: [{ ask: "Dalrock now", path: "/v1/zones/1536350" }],
+    response: `{
+  "snapshot_id": "2026-12-16",
+  "zone_id": 1536350,
+  "description": "Dalrock",
+  "country_id": 233,
+  "country": "United States",
+  "region_id": 3549,
+  "region": "Texas",
+  "latitude": 32.91068,
+  "longitude": -96.5311,
+  "recorded": true,
+  "control": "legion",
+  "swarm": 0,
+  "faceless": 517,
+  "legion": 1530969,
+  "captured_at": "2019-03-12T10:01:10Z",
+  "last_update_at": "2026-10-24T03:19:02Z"
+}`,
+  },
+  {
     id: "nearby-history",
     title: "An area over time",
     path: "/v1/zones/{id}/nearby/history",
     summary: "The bots per faction in all matching zones together, one row per day, ready to chart.",
     parameters: AREA,
-    notes: ["30 days by default.", "It follows the zones that match now back through the window, so control=swarm charts today's Swarm zones."],
+    notes: [
+      "30 days by default, so anything wider than 62 miles (100 km) counts as a wide search.",
+      "It follows the zones that match now back through the window, so control=swarm charts today's Swarm zones.",
+    ],
     examples: [
       { ask: "Everything within 25 miles, for 30 days", path: "/v1/zones/1536350/nearby/history?radius=25&unit=mi" },
       { ask: "Legion's zones within 100 miles, for a year", path: "/v1/zones/1536350/nearby/history?radius=100&unit=mi&control=legion&days=365" },
@@ -140,6 +214,7 @@ export const ENDPOINTS: Endpoint[] = [
     response: `{
   "snapshot_id": "2026-12-16",
   "center_zone_id": 1536350,
+  "center": { "latitude": 32.91068, "longitude": -96.5311 },
   "radius": 25,
   "unit": "mi",
   "window": { "from": "2026-11-16", "to": "2026-12-16" },
@@ -163,7 +238,7 @@ export const ENDPOINTS: Endpoint[] = [
     notes: ["30 days by default. The record starts on 2012-07-30.", "start is the zone as it stood when the window opened.", "Without daily=true there is one row per update, with its exact time."],
     examples: [
       { ask: "30 days, ready to chart", path: "/v1/zones/1536350/history?days=30&daily=true" },
-      { ask: "The zone's whole history, every update", path: "/v1/zones/1536350/history?from=2012-07-30" },
+      { ask: "The zone's whole history, every update", path: "/v1/zones/1536350/history?from=2012-07-29" },
     ],
     response: `{
   "zone_id": 1536350,
@@ -256,7 +331,7 @@ export const ENDPOINTS: Endpoint[] = [
     parameters: [],
     notes: [
       "Profiles are re-read about every 28 days. last_checked_at says when.",
-      "found is false when QONQR showed no profile at the last check.",
+      "found is false when QONQR showed no profile at the last check. The profile is then the last one it did show, read at profile_fetched_at.",
       "Medals are counted in medals_earned. Add fields=medals for the list.",
     ],
     examples: [
@@ -274,6 +349,7 @@ export const ENDPOINTS: Endpoint[] = [
   "start_date": "2012-12-20",
   "medals_earned": 45,
   "found": true,
+  "profile_fetched_at": "2026-12-05T22:45:09Z",
   "last_checked_at": "2026-12-05T22:45:09Z",
   "leaderboards": [
     { "board": "bot_kills", "date": "2026-12-17", "rank": 16, "value": 773785506 },
@@ -308,14 +384,18 @@ export const ENDPOINTS: Endpoint[] = [
     summary: "One board: world, bot_kills, captures, zone_leads, harvest, recruit or ordnance.",
     parameters: [
       { name: "date", values: "YYYY-MM-DD. The reading on that day, or the newest before it. Default: the newest." },
-      { name: "days", values: "Compares with the reading N days earlier and adds how each player's value and rank changed." },
+      { name: "days", values: "Compares with the reading N days earlier, or the newest before that, and adds how each player's value and rank changed. compared_with says which." },
       { name: "faction", values: "legion, swarm or faceless. Ranks stay those of the whole board." },
       { name: "sort", values: "rank (default). With days also value_change or rank_change." },
       { name: "order", values: "asc or desc. Best rank first, or largest change first." },
       LIMIT,
       { name: "all", values: "true returns the whole board." },
     ],
-    notes: ["World lists 50 players, the others about 500.", "Readings start on 2026-12-05."],
+    notes: [
+      "World lists 50 players, the others about 500.",
+      "Readings start on 2026-12-05.",
+      "A player who was not on the earlier reading has null changes. One who has left the board is not listed.",
+    ],
     examples: [
       { ask: "Who killed the most bots in the last 7 days?", path: "/v1/leaderboards/bot_kills?days=7&sort=value_change&limit=10" },
       { ask: "Legion players by lifetime captures", path: "/v1/leaderboards/captures?faction=legion" },

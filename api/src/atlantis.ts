@@ -56,18 +56,13 @@ export async function listTournaments(db: D1Database) {
   return { tournaments: results.map(describeTournament) };
 }
 
-// Every reading covers all nineteen zones, so one zone's rows are the list of readings, and each lookup is a seek.
+// Every reading covers all nineteen zones, so one zone's rows are the list of readings: a few thousand at most.
 const READINGS = "atlantis_readings WHERE month = ?1 AND zone = 'Prime'";
 const COMPARED_READINGS = `
-  WITH newest AS (SELECT max(observed_at) AS at FROM ${READINGS}),
-  target AS (SELECT at, at - ?2 * 60 AS wanted FROM newest)
+  WITH newest AS (SELECT max(observed_at) AS at FROM ${READINGS})
   SELECT at AS now, (
-    SELECT was FROM (
-      SELECT max(observed_at) AS was FROM ${READINGS} AND observed_at < target.at AND observed_at <= target.wanted
-      UNION ALL
-      SELECT min(observed_at) FROM ${READINGS} AND observed_at < target.at AND observed_at > target.wanted
-    ) WHERE was IS NOT NULL ORDER BY abs(was - target.wanted), was LIMIT 1
-  ) AS was FROM target`;
+    SELECT observed_at FROM ${READINGS} AND observed_at < at ORDER BY abs(observed_at - (at - ?2 * 60)), observed_at LIMIT 1
+  ) AS was FROM newest`;
 
 interface ZoneRow extends Counts {
   zone: string;
